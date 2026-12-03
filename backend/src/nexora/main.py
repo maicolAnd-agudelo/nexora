@@ -9,12 +9,14 @@ from fastapi import FastAPI
 
 from nexora import __version__
 from nexora.core.config import get_settings
+from nexora.infrastructure.persistence import get_storage
 
-    
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    settings = get_settings()
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    # Crea los archivos de datos que falten y valida los existentes.
+    # Si alguno está corrupto, la aplicación no arranca.
+    get_storage().initialize()
     yield
 
 
