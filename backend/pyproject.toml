@@ -1,8 +1,9 @@
 [project]
 name = "nexora"
 version = "0.1.0"
-description = "Add your description here"
+description = "Plataforma autoalojable que recopila noticias diarias y envía a cada usuario las relevantes según sus palabras clave."
 readme = "README.md"
+license = "AGPL-3.0-only"
 authors = [
     { name = "maicol-agudelo-esa", email = "maicolagidel33@gmail.com" }
 ]
@@ -15,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-nexora-backend = "nexora_backend:main"
+nexora = "nexora.main:run"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
@@ -23,7 +24,19 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
+    "httpx2>=2.17.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

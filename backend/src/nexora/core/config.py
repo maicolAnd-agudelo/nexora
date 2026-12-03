@@ -1,0 +1,59 @@
+"""Configuración central de Nexora, leída desde variables de entorno y `.env`."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/  ←  src/  ←  nexora/  ←  core/  ←  config.py
+BACKEND_DIR = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+    )
+
+    app_name: str = "Nexora"
+    app_env: Literal["development", "production", "test"] = "development"
+    app_host: str = "127.0.0.1"
+    app_port: int = Field(default=8000, ge=1, le=65535)
+    app_timezone: str = "America/Bogota"
+
+    data_dir: Path = Path("DATA")
+
+    scraping_schedule_hour: int = Field(default=19, ge=0, le=23)
+    scraping_runs_retention_days: int = Field(default=7, ge=1)
+
+    @field_validator("app_timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"Zona horaria no válida: {value!r}") from exc
+        return value
+
+    @field_validator("data_dir")
+    @classmethod
+    def resolve_data_dir(cls, value: Path) -> Path:
+        # Una ruta relativa se interpreta siempre desde backend/,
+        # sin importar el directorio desde el que se ejecute la aplicación.
+        return value if value.is_absolute() else BACKEND_DIR / value
+
+    @property
+    def timezone(self) -> ZoneInfo:
+        return ZoneInfo(self.app_timezone)
+
+    @property
+    def is_development(self) -> bool:
+        return self.app_env == "development"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
