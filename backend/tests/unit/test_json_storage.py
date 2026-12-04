@@ -176,9 +176,7 @@ def test_initialize_fails_on_corrupted_file(tmp_path: Path) -> None:
 
 
 def test_unsupported_schema_version_raises(tmp_path: Path, storage: JSONStorage) -> None:
-    (tmp_path / "users.json").write_text(
-        '{"schema_version": 99, "records": []}', encoding="utf-8"
-    )
+    (tmp_path / "users.json").write_text('{"schema_version": 99, "records": []}', encoding="utf-8")
 
     with pytest.raises(StorageCorruptedError):
         storage.list_all(Collection.USERS)

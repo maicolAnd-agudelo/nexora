@@ -6,19 +6,30 @@ prioridad sobre el .env: las pruebas no dependen de la configuración local ni
 escriben en el DATA/ real.
 """
 
+from __future__ import annotations
+
 import os
 import shutil
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+
+    from nexora.infrastructure.persistence import JSONStorage
 
 _TEST_DATA_DIR = tempfile.mkdtemp(prefix="nexora-tests-")
 
 os.environ["APP_ENV"] = "test"
 os.environ["APP_TIMEZONE"] = "America/Bogota"
 os.environ["DATA_DIR"] = _TEST_DATA_DIR
+# Las pruebas no crean el administrador inicial definido en el .env local.
+os.environ["INITIAL_ADMIN_EMAIL"] = ""
+os.environ["INITIAL_ADMIN_PASSWORD"] = ""
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -26,16 +37,24 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator["TestClient"]:  # noqa: F821
-    """Cliente de la API con un almacenamiento vacío y exclusivo para cada prueba."""
-    # Importación local: la aplicación debe cargarse después de fijar las variables.
-    from fastapi.testclient import TestClient
-
-    from nexora.infrastructure.persistence import JSONStorage, get_storage
-    from nexora.main import app
+def storage(tmp_path: Path) -> JSONStorage:
+    """Almacenamiento vacío y exclusivo para cada prueba."""
+    from nexora.infrastructure.persistence import JSONStorage
 
     storage = JSONStorage(tmp_path)
     storage.initialize()
+    return storage
+
+
+@pytest.fixture
+def client(storage: JSONStorage) -> Iterator[TestClient]:
+    """Cliente de la API que usa el almacenamiento de la prueba."""
+    # Importación local: la aplicación debe cargarse después de fijar las variables.
+    from fastapi.testclient import TestClient
+
+    from nexora.infrastructure.persistence import get_storage
+    from nexora.main import app
+
     app.dependency_overrides[get_storage] = lambda: storage
 
     with TestClient(app) as test_client:

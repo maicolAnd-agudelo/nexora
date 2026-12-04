@@ -14,7 +14,7 @@ class ArticleService:
         self._settings = settings
 
     def list_articles(self, edition: date | None = None) -> list[Article]:
-        """Titulares de la edición indicada (por defecto, la edición en curso), más recientes primero."""
+        """Titulares de una edición (por defecto, la edición en curso), más recientes primero."""
         target = edition or current_edition(self._settings)
         articles = self._repository.list_by_edition(target)
         return sorted(articles, key=lambda article: article.published_at, reverse=True)

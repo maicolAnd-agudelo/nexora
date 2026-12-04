@@ -14,13 +14,17 @@ from nexora.infrastructure.persistence import get_storage
 from nexora.modules.articles.router import router as articles_router
 from nexora.modules.scraping.router import router as scraping_router
 from nexora.modules.sources.router import router as sources_router
+from nexora.modules.users.bootstrap import bootstrap_initial_admin
+from nexora.modules.users.router import router as users_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    storage = get_storage()
     # Crea los archivos de datos que falten y valida los existentes.
     # Si alguno está corrupto, la aplicación no arranca.
-    get_storage().initialize()
+    storage.initialize()
+    bootstrap_initial_admin(storage, get_settings())
     yield
 
 
@@ -34,6 +38,7 @@ def create_app() -> FastAPI:
     )
 
     register_error_handlers(app)
+    app.include_router(users_router)
     app.include_router(sources_router)
     app.include_router(scraping_router)
     app.include_router(articles_router)

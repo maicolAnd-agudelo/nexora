@@ -2,10 +2,10 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/  ←  src/  ←  nexora/  ←  core/  ←  config.py
@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     scraping_max_concurrency: int = Field(default=5, ge=1, le=50)
     scraping_user_agent: str = "NexoraBot/0.1"
 
+    initial_admin_name: str = "Admin"
+    initial_admin_email: str | None = None
+    initial_admin_password: SecretStr | None = None
+
     @field_validator("app_timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
@@ -49,6 +53,14 @@ class Settings(BaseSettings):
         # sin importar el directorio desde el que se ejecute la aplicación.
         return value if value.is_absolute() else BACKEND_DIR / value
 
+    @field_validator("initial_admin_email", "initial_admin_password", mode="before")
+    @classmethod
+    def blank_as_none(cls, value: Any) -> Any:
+        # Una variable vacía en el .env equivale a no configurarla.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @property
     def timezone(self) -> ZoneInfo:
         return ZoneInfo(self.app_timezone)
@@ -56,6 +68,10 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env == "development"
+
+    @property
+    def initial_admin_configured(self) -> bool:
+        return self.initial_admin_email is not None and self.initial_admin_password is not None
 
 
 @lru_cache

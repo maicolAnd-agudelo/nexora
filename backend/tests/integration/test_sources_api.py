@@ -195,9 +195,7 @@ def test_update_feed_section(client: TestClient) -> None:
     created = create_source(client)
     feed_id = created["feeds"][0]["id"]
 
-    response = client.patch(
-        f"/sources/{created['id']}/feeds/{feed_id}", json={"section": "Fútbol"}
-    )
+    response = client.patch(f"/sources/{created['id']}/feeds/{feed_id}", json={"section": "Fútbol"})
 
     assert response.status_code == 200
     assert response.json()["feeds"][0]["section"] == "Fútbol"
@@ -224,7 +222,5 @@ def test_delete_feed(client: TestClient) -> None:
 def test_feed_not_found_returns_404(client: TestClient) -> None:
     created = create_source(client)
 
-    response = client.patch(
-        f"/sources/{created['id']}/feeds/no-existe", json={"section": "X"}
-    )
+    response = client.patch(f"/sources/{created['id']}/feeds/no-existe", json={"section": "X"})
     assert response.status_code == 404

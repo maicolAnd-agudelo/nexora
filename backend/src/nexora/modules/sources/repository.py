@@ -11,7 +11,9 @@ class SourceRepository:
         self._storage = storage
 
     def list_all(self) -> list[Source]:
-        return [Source.model_validate(record) for record in self._storage.list_all(self._collection)]
+        return [
+            Source.model_validate(record) for record in self._storage.list_all(self._collection)
+        ]
 
     def get(self, source_id: str) -> Source:
         return Source.model_validate(self._storage.get(self._collection, source_id))

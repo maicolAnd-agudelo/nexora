@@ -18,9 +18,7 @@ def parse_feed(content: bytes, content_type: str | None = None) -> list[FeedEntr
 
     # feedparser tolera feeds mal formados; solo se considera error si no obtuvo nada.
     if not parsed.entries and parsed.get("bozo"):
-        raise FeedFetchError(
-            f"El contenido no es un feed válido ({parsed.get('bozo_exception')})."
-        )
+        raise FeedFetchError(f"El contenido no es un feed válido ({parsed.get('bozo_exception')}).")
 
     return [_to_entry(entry) for entry in parsed.entries]
 
@@ -59,9 +57,7 @@ class RssReader:
         except httpx2.TimeoutException as exc:
             raise FeedFetchError("Tiempo de espera agotado al descargar el feed.") from exc
         except httpx2.HTTPStatusError as exc:
-            raise FeedFetchError(
-                f"El servidor respondió HTTP {exc.response.status_code}."
-            ) from exc
+            raise FeedFetchError(f"El servidor respondió HTTP {exc.response.status_code}.") from exc
         except httpx2.HTTPError as exc:
             raise FeedFetchError(f"No se pudo descargar el feed: {exc}") from exc
 

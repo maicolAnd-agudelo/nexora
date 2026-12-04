@@ -1,14 +1,15 @@
 """Entidad Source tal como se almacena."""
 
 from datetime import datetime
-from typing import Annotated, Self
+from typing import Self
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from nexora.core.enums import SourceType
 from nexora.core.ids import new_id
+from nexora.core.types import NonEmptyStr
 
-NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+__all__ = ["Feed", "HtmlSelectors", "NonEmptyStr", "Source", "validate_selectors_for_type"]
 
 
 class HtmlSelectors(BaseModel):

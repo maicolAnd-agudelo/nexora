@@ -11,7 +11,9 @@ BOGOTA = ZoneInfo("America/Bogota")
 HOUR = 19
 
 
-def bogota(year: int, month: int, day: int, hour: int, minute: int = 0, second: int = 0) -> datetime:
+def bogota(
+    year: int, month: int, day: int, hour: int, minute: int = 0, second: int = 0
+) -> datetime:
     return datetime(year, month, day, hour, minute, second, tzinfo=BOGOTA)
 
 

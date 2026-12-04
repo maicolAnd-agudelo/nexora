@@ -76,8 +76,16 @@ def test_collect_saves_articles_of_current_edition(
     edition, win = window
     create_source(client, [{"url": DEPORTES_URL, "section": "Deportes"}])
     reader.responses[DEPORTES_URL] = [
-        entry(title="Primera", link="https://medio.test/nota-1", published_at=win.start + timedelta(hours=1)),
-        entry(title="Segunda", link="https://medio.test/nota-2", published_at=win.start + timedelta(hours=2)),
+        entry(
+            title="Primera",
+            link="https://medio.test/nota-1",
+            published_at=win.start + timedelta(hours=1),
+        ),
+        entry(
+            title="Segunda",
+            link="https://medio.test/nota-2",
+            published_at=win.start + timedelta(hours=2),
+        ),
     ]
 
     run = collect(client)
@@ -139,7 +147,9 @@ def test_same_article_in_two_feeds_merges_sections(
         client,
         [{"url": DEPORTES_URL, "section": "Deportes"}, {"url": PORTADA_URL, "section": "Portada"}],
     )
-    reader.responses[DEPORTES_URL] = [entry(link="https://medio.test/nota-1", published_at=published)]
+    reader.responses[DEPORTES_URL] = [
+        entry(link="https://medio.test/nota-1", published_at=published)
+    ]
     reader.responses[PORTADA_URL] = [
         entry(link="https://medio.test/nota-1?utm_source=rss", published_at=published)
     ]
@@ -216,7 +226,9 @@ def test_preview_shows_decisions_without_saving(
     edition, win = window
     source = create_source(client, [{"url": DEPORTES_URL, "section": "Deportes"}])
     reader.responses[DEPORTES_URL] = [
-        entry(link="https://medio.test/ok?utm_source=rss", published_at=win.start + timedelta(hours=1)),
+        entry(
+            link="https://medio.test/ok?utm_source=rss", published_at=win.start + timedelta(hours=1)
+        ),
         entry(link="https://medio.test/sin-fecha", published_at=None),
     ]
 

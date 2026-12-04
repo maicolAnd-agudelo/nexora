@@ -34,8 +34,7 @@ class StorageCorruptedError(StorageError):
         self.path = path
         self.reason = reason
         super().__init__(
-            f"No se puede leer {path}: {reason}. "
-            "El archivo no se modificará para no perder datos."
+            f"No se puede leer {path}: {reason}. El archivo no se modificará para no perder datos."
         )
 
 

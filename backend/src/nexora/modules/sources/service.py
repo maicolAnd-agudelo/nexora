@@ -125,7 +125,9 @@ class SourceService:
         }
         for url in urls:
             if url in in_use:
-                raise ConflictError(f"El feed {url} ya está registrado en la fuente {in_use[url]!r}.")
+                raise ConflictError(
+                    f"El feed {url} ya está registrado en la fuente {in_use[url]!r}."
+                )
 
     def _save(self, source: Source, changes: dict[str, Any]) -> Source:
         # Se valida la entidad completa: un cambio no puede dejarla en un estado inválido.

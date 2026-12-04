@@ -37,5 +37,7 @@ def register_error_handlers(app: FastAPI) -> None:
         logger.error("%s", exc)
         return JSONResponse(
             status_code=500,
-            content={"detail": "Error interno de almacenamiento. Revisa los registros del servidor."},
+            content={
+                "detail": "Error interno de almacenamiento. Revisa los registros del servidor."
+            },
         )

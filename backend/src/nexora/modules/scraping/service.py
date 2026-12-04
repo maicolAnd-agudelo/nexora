@@ -109,7 +109,9 @@ class CollectionService:
         ]
         outcomes = await self._read_all([feed.url for _, feed in targets])
 
-        articles_by_url = {article.url: article for article in self._articles.list_by_edition(edition)}
+        articles_by_url = {
+            article.url: article for article in self._articles.list_by_edition(edition)
+        }
         results = [
             self._merge(source, feed, outcome, window, edition, articles_by_url)
             for (source, feed), outcome in zip(targets, outcomes, strict=True)
@@ -187,7 +189,9 @@ class CollectionService:
         """Lee los feeds de una fuente y muestra qué se aceptaría, sin guardar nada."""
         source = self._sources.get(source_id)
         if source.type != SourceType.RSS:
-            raise ValidationFailedError("La vista previa todavía solo está disponible para fuentes 'rss'.")
+            raise ValidationFailedError(
+                "La vista previa todavía solo está disponible para fuentes 'rss'."
+            )
 
         edition = current_edition(self._settings, self._now())
         window = edition_window(self._settings, edition)
@@ -213,7 +217,9 @@ class CollectionService:
                 items.append(
                     PreviewItem(
                         title=entry.title,
-                        url=entry.link if reason == DiscardReason.INVALID else normalize_url(entry.link),
+                        url=entry.link
+                        if reason == DiscardReason.INVALID
+                        else normalize_url(entry.link),
                         published_at=entry.published_at,
                         sections=sections_for(entry, feed),
                         accepted=reason is None,
