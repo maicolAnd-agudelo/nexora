@@ -26,8 +26,12 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("DATA")
 
-    scraping_schedule_hour: int = Field(default=19, ge=0, le=23)
+    processing_hour: int = Field(default=19, ge=0, le=23)
     scraping_runs_retention_days: int = Field(default=7, ge=1)
+
+    scraping_timeout_seconds: float = Field(default=15.0, gt=0)
+    scraping_max_concurrency: int = Field(default=5, ge=1, le=50)
+    scraping_user_agent: str = "NexoraBot/0.1"
 
     @field_validator("app_timezone")
     @classmethod

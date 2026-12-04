@@ -11,6 +11,8 @@ from nexora import __version__
 from nexora.core.config import get_settings
 from nexora.core.error_handlers import register_error_handlers
 from nexora.infrastructure.persistence import get_storage
+from nexora.modules.articles.router import router as articles_router
+from nexora.modules.scraping.router import router as scraping_router
 from nexora.modules.sources.router import router as sources_router
 
 
@@ -33,6 +35,8 @@ def create_app() -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(sources_router)
+    app.include_router(scraping_router)
+    app.include_router(articles_router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
