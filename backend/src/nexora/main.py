@@ -9,7 +9,9 @@ from fastapi import FastAPI
 
 from nexora import __version__
 from nexora.core.config import get_settings
+from nexora.core.error_handlers import register_error_handlers
 from nexora.infrastructure.persistence import get_storage
+from nexora.modules.sources.router import router as sources_router
 
 
 @asynccontextmanager
@@ -28,6 +30,9 @@ def create_app() -> FastAPI:
         version=__version__,
         lifespan=lifespan,
     )
+
+    register_error_handlers(app)
+    app.include_router(sources_router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

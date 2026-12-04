@@ -1,10 +1,27 @@
-"""Excepciones propias de Nexora."""
+"""Excepciones propias de Nexora.
+
+Las excepciones genéricas (NotFoundError, ConflictError, ValidationFailedError) se
+traducen a respuestas HTTP en core/error_handlers.py.
+"""
 
 from pathlib import Path
 
 
 class NexoraError(Exception):
     """Error base de la aplicación."""
+
+
+class NotFoundError(NexoraError):
+    """El recurso solicitado no existe (HTTP 404)."""
+
+
+class ConflictError(NexoraError):
+    """La operación choca con datos existentes (HTTP 409)."""
+
+
+class ValidationFailedError(NexoraError):
+    """Los datos no cumplen las reglas del negocio (HTTP 422)."""
+
 
 class StorageError(NexoraError):
     """Error base de la capa de persistencia."""
@@ -22,7 +39,7 @@ class StorageCorruptedError(StorageError):
         )
 
 
-class RecordNotFoundError(StorageError):
+class RecordNotFoundError(StorageError, NotFoundError):
     """No existe un registro con el id indicado."""
 
     def __init__(self, collection: str, record_id: str) -> None:
@@ -31,7 +48,7 @@ class RecordNotFoundError(StorageError):
         super().__init__(f"No existe el registro {record_id!r} en {collection!r}.")
 
 
-class DuplicateRecordError(StorageError):
+class DuplicateRecordError(StorageError, ConflictError):
     """Ya existe un registro con el mismo id."""
 
     def __init__(self, collection: str, record_id: str) -> None:
