@@ -11,6 +11,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # backend/  ←  src/  ←  nexora/  ←  core/  ←  config.py
 BACKEND_DIR = Path(__file__).resolve().parents[3]
 
+DEFAULT_EMBEDDINGS_MODEL = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -33,6 +35,9 @@ class Settings(BaseSettings):
     scraping_max_concurrency: int = Field(default=5, ge=1, le=50)
     scraping_user_agent: str = "NexoraBot/0.1"
 
+    embeddings_model: str = DEFAULT_EMBEDDINGS_MODEL
+    embeddings_cache_dir: Path = Path(".cache/models")
+
     initial_admin_name: str = "Admin"
     initial_admin_email: str | None = None
     initial_admin_password: SecretStr | None = None
@@ -46,9 +51,9 @@ class Settings(BaseSettings):
             raise ValueError(f"Zona horaria no válida: {value!r}") from exc
         return value
 
-    @field_validator("data_dir")
+    @field_validator("data_dir", "embeddings_cache_dir")
     @classmethod
-    def resolve_data_dir(cls, value: Path) -> Path:
+    def resolve_relative_path(cls, value: Path) -> Path:
         # Una ruta relativa se interpreta siempre desde backend/,
         # sin importar el directorio desde el que se ejecute la aplicación.
         return value if value.is_absolute() else BACKEND_DIR / value
