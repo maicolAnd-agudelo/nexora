@@ -58,11 +58,14 @@ class UserUpdate(_InputSchema):
 
 
 class SubscriptionUpdate(_InputSchema):
+    """Cambios parciales. La suscripción resultante se valida completa al guardar."""
+
     keywords: KeywordList | None = None
+    exact_keywords: KeywordList | None = None
     threshold: Threshold | None = None
     mode: SubscriptionMode | None = None
 
-    @field_validator("keywords", "threshold", "mode")
+    @field_validator("keywords", "exact_keywords", "threshold", "mode")
     @classmethod
     def cannot_be_null(cls, value: Any) -> Any:
         return _not_null(value)

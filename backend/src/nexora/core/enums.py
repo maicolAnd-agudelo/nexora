@@ -16,3 +16,8 @@ class UserRole(StrEnum):
 class SubscriptionMode(StrEnum):
     SEMANTIC = "semantic"
     AI = "ai"
+
+
+class KeywordType(StrEnum):
+    TOPIC = "topic"  # Tema: coincidencia semántica o literal.
+    EXACT = "exact"  # Nombre exacto: solo coincidencia literal.

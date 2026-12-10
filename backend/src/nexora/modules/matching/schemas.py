@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from nexora.core.enums import SubscriptionMode
+from nexora.core.enums import KeywordType, SubscriptionMode
 from nexora.core.types import NonEmptyStr
 from nexora.infrastructure.embeddings import SUPPORTED_MODELS
 
@@ -79,14 +79,17 @@ class MatchingRunResult(BaseModel):
 
 
 class MatchDetail(BaseModel):
-    """Una coincidencia con los datos de su titular."""
+    """Una coincidencia con los datos de su titular y la explicación de su score."""
 
     id: str
     edition: date
     mode: SubscriptionMode
     user_id: str
+    keyword_type: KeywordType
     keyword: str
     score: float
+    literal_match: bool
+    semantic_score: float | None
     article_id: str
     title: str
     url: str

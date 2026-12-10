@@ -9,7 +9,12 @@ from nexora.infrastructure.persistence import Collection, JSONStorage
 
 PASSWORD = "contraseña-segura-123"
 NEW_PASSWORD = "otra-contraseña-segura-456"
-SUBSCRIPTION = {"keywords": ["fútbol", "tecnología"], "threshold": 70, "mode": "semantic"}
+SUBSCRIPTION = {
+    "keywords": ["fútbol", "tecnología"],
+    "exact_keywords": [],
+    "threshold": 70,
+    "mode": "semantic",
+}
 
 
 def create_admin(

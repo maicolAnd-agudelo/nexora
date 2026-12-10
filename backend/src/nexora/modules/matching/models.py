@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
-from nexora.core.enums import SubscriptionMode
+from nexora.core.enums import KeywordType, SubscriptionMode
 from nexora.core.ids import new_id
 
 
@@ -14,11 +14,12 @@ class KeywordScore(BaseModel):
     id: str = Field(default_factory=new_id)
     edition: date
     mode: SubscriptionMode
+    keyword_type: KeywordType = KeywordType.TOPIC
     keyword: str  # Normalizada: minúsculas y sin tildes.
     article_id: str
-    model: str
-    similarity: float
-    semantic_score: float
+    model: str  # "literal" para las palabras exactas.
+    similarity: float | None  # None en las palabras exactas: no usan el modelo.
+    semantic_score: float | None
     literal_match: bool
     score: float
     computed_at: datetime
@@ -31,7 +32,10 @@ class Match(BaseModel):
     edition: date
     mode: SubscriptionMode
     user_id: str
+    keyword_type: KeywordType = KeywordType.TOPIC
     keyword: str  # Tal como la escribió el usuario.
     article_id: str
     score: float
+    literal_match: bool = False
+    semantic_score: float | None = None
     created_at: datetime

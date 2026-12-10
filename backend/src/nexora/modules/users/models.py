@@ -38,7 +38,7 @@ def _remove_duplicate_keywords(keywords: list[str]) -> list[str]:
 Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 KeywordList = Annotated[
     list[Keyword],
-    Field(min_length=1, max_length=MAX_KEYWORDS),
+    Field(max_length=MAX_KEYWORDS),
     AfterValidator(_remove_duplicate_keywords),
 ]
 Threshold = Annotated[int, Field(ge=1, le=100)]
@@ -48,13 +48,34 @@ Password = Annotated[
 
 
 class Subscription(BaseModel):
-    """Qué noticias recibe un usuario y cómo se seleccionan."""
+    """Qué noticias recibe un usuario y cómo se seleccionan.
+
+    - keywords: temas; se comparan por significado y de forma literal.
+    - exact_keywords: nombres propios (equipos, personas, empresas); solo coinciden si
+      aparecen literalmente, y no les aplica el umbral.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    keywords: KeywordList
+    keywords: KeywordList = Field(default_factory=list)
+    exact_keywords: KeywordList = Field(default_factory=list)
     threshold: Threshold
     mode: SubscriptionMode
+
+    @model_validator(mode="after")
+    def check_keywords(self) -> Self:
+        if not self.keywords and not self.exact_keywords:
+            raise ValueError(
+                "La suscripción necesita al menos una palabra clave (tema o nombre exacto)."
+            )
+        repeated = {keyword.casefold() for keyword in self.keywords} & {
+            keyword.casefold() for keyword in self.exact_keywords
+        }
+        if repeated:
+            raise ValueError(
+                f"Estas palabras están en ambas listas: {', '.join(sorted(repeated))}."
+            )
+        return self
 
 
 class User(BaseModel):
