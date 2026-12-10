@@ -1,0 +1,34 @@
+NEXORA · Tus noticias del {{ digest.edition_label }}
+
+Hola {{ digest.user_name }},
+
+{{ summary }}
+{% for section in digest.sections %}
+
+
+== {{ section.keyword }} ({{ "nombre exacto" if section.keyword_type == "exact" else "tema" }}) ==
+{% for item in section.items %}
+
+- {{ item.title }}
+  {{ item.source_name }} · {{ item.published }}{{ (" · " ~ item.label) if item.label else "" }}
+{% if item.description %}
+  {{ item.description }}
+{% endif %}
+{% if item.url %}
+  {{ item.url }}
+{% endif %}
+{% else %}
+
+Sin noticias hoy.
+{% endfor %}
+{% if section.hidden %}
+
+Y {{ section.hidden }} noticia{{ "" if section.hidden == 1 else "s" }} más.
+{% endif %}
+{% endfor %}
+
+
+--
+Recibes este correo porque un administrador de Nexora te suscribió.
+Si ya no quieres recibirlo, pídele que pause tu suscripción.
+Nexora Community Edition · AGPL-3.0

@@ -2,10 +2,10 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import EmailStr, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/  ←  src/  ←  nexora/  ←  core/  ←  config.py
@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     initial_admin_email: str | None = None
     initial_admin_password: SecretStr | None = None
 
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["none", "starttls", "ssl"] = "starttls"
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_timeout_seconds: float = Field(default=15.0, gt=0)
+    email_from_address: EmailStr | None = None
+    email_from_name: str = "Nexora"
+    email_max_items_per_keyword: int = Field(default=10, ge=1, le=50)
+
     @field_validator("app_timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
@@ -58,13 +68,36 @@ class Settings(BaseSettings):
         # sin importar el directorio desde el que se ejecute la aplicación.
         return value if value.is_absolute() else BACKEND_DIR / value
 
-    @field_validator("initial_admin_email", "initial_admin_password", mode="before")
+    @field_validator(
+        "initial_admin_email",
+        "initial_admin_password",
+        "smtp_host",
+        "smtp_username",
+        "email_from_address",
+        mode="before",
+    )
     @classmethod
     def blank_as_none(cls, value: Any) -> Any:
         # Una variable vacía en el .env equivale a no configurarla.
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("smtp_password", mode="before")
+    @classmethod
+    def clean_smtp_password(cls, value: Any) -> Any:
+        # Gmail muestra la contraseña de aplicación en grupos de 4: se quitan los espacios.
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        if isinstance(value, str):
+            return "".join(value.split()) or None
+        return value
+
+    @model_validator(mode="after")
+    def check_smtp_credentials(self) -> Self:
+        if (self.smtp_username is None) != (self.smtp_password is None):
+            raise ValueError("Define SMTP_USERNAME y SMTP_PASSWORD juntos, o ninguno de los dos.")
+        return self
 
     @property
     def timezone(self) -> ZoneInfo:
@@ -77,6 +110,10 @@ class Settings(BaseSettings):
     @property
     def initial_admin_configured(self) -> bool:
         return self.initial_admin_email is not None and self.initial_admin_password is not None
+
+    @property
+    def smtp_configured(self) -> bool:
+        return self.smtp_host is not None and self.email_from_address is not None
 
 
 @lru_cache
