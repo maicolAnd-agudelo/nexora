@@ -1,0 +1,52 @@
+name: nexora
+
+# Configuración común de la API y el worker: misma imagen, mismos datos.
+x-backend: &backend
+  image: nexora-backend:latest
+  env_file:
+    - path: ./backend/.env
+      required: false
+  environment:
+    # Valores fijos dentro del contenedor; el resto sale de backend/.env.
+    APP_ENV: production
+    APP_HOST: 0.0.0.0
+    APP_PORT: "1930"
+    DATA_DIR: /app/DATA
+    EMBEDDINGS_CACHE_DIR: /app/.cache/models
+  volumes:
+    - nexora-data:/app/DATA
+    - nexora-models:/app/.cache/models
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *backend
+    build:
+      context: ./backend
+    command: ["nexora"]
+    ports:
+      - "1930:1930"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1930/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 3s
+
+  worker:
+    <<: *backend
+    command: ["nexora-worker", "run"]
+    depends_on:
+      api:
+        condition: service_healthy
+    # Tiempo para terminar ordenadamente una tarea en curso al detenerse.
+    stop_grace_period: 30s
+
+volumes:
+  nexora-data:
+  nexora-models:
