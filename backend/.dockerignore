@@ -1,0 +1,18 @@
+# Entorno local y datos: nunca entran en la imagen
+.venv
+.env
+.env.*
+!.env.example
+DATA
+.cache
+
+# Cachés y herramientas
+**/__pycache__
+.pytest_cache
+.ruff_cache
+
+# No se necesitan para ejecutar
+tests
+docs
+Dockerfile
+.dockerignore

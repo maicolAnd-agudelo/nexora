@@ -1,13 +1,17 @@
 # Nexora · Backend
 
-> Plataforma autoalojable que recopila noticias de distintos medios, las compara con los intereses de cada usuario y le envía cada día un correo con lo que le importa.
+> API y worker de Nexora: recopila noticias de distintos medios, las compara con los intereses de cada usuario y le envía cada día un correo con lo que le importa.
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![uv](https://img.shields.io/badge/uv-gestor%20de%20paquetes-DE5FE9)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![Licencia](https://img.shields.io/badge/licencia-AGPL--3.0-blue)
 
-Nexora **Community Edition** es gratuita, multiusuario y autoalojable. Este directorio contiene la API (FastAPI). El frontend vive en `../frontend` y cada parte se despliega en su propio contenedor.
+Nexora **Community Edition** es gratuita, multiusuario y autoalojable. Este directorio contiene el backend, que corre como dos procesos con el mismo código:
+
+- **API** (FastAPI): administración de medios, usuarios y suscripciones, y operaciones manuales.
+- **Worker** (APScheduler): recolecciones durante el día, procesamiento a la hora de cierre, reintentos de correo y recuperación.
 
 La idea central es que el proyecto **funcione sin depender de APIs externas de pago**: los titulares se leen de los feeds RSS de cada medio, la similitud semántica se calcula con un modelo de embeddings que corre en el propio servidor y el correo sale por cualquier servidor SMTP.
 
@@ -18,8 +22,10 @@ La idea central es que el proyecto **funcione sin depender de APIs externas de p
 - [Estado del proyecto](#estado-del-proyecto)
 - [Cómo funciona](#cómo-funciona)
 - [Modo semántico](#modo-semántico)
+- [Procesamiento automático](#procesamiento-automático)
 - [Arquitectura](#arquitectura)
-- [Instalación](#instalación)
+- [Ejecución con Docker](#ejecución-con-docker)
+- [Ejecución local](#ejecución-local)
 - [Configuración](#configuración)
 - [Uso paso a paso](#uso-paso-a-paso)
 - [Referencia de la API](#referencia-de-la-api)
@@ -34,21 +40,20 @@ La idea central es que el proyecto **funcione sin depender de APIs externas de p
 
 ## Estado del proyecto
 
-| Etapa | Descripción                                                                        | Estado |
-| ----- | ---------------------------------------------------------------------------------- | ------ |
-| 1     | Base del proyecto: configuración, `/health`, estructura                            | ✅     |
-| 2     | Persistencia en JSON con escritura atómica y bloqueos                              | ✅     |
-| 3     | Fuentes (medios) y sus feeds RSS                                                   | ✅     |
-| 4     | Recolección de titulares por edición y vista previa de feeds                       | ✅     |
-| 5     | Usuarios, roles, suscripciones y administrador inicial                             | ✅     |
-| 6     | Modo semántico: embeddings locales, calibración y palabras exactas                 | ✅     |
-| 7     | Correo diario: SMTP, plantilla HTML, vista previa y envíos de prueba               | ✅     |
-| 8     | Procesamiento y programación automática (recolección, matching, correo y limpieza) | ⏳     |
-| 9     | Autenticación de administradores                                                   | ⏳     |
-| 10    | Modo IA (Ollama, OpenAI o Claude) con la noticia completa y resúmenes              | ⏳     |
-| 11    | Frontend, Docker y CI en GitHub Actions                                            | ⏳     |
-
-Hoy cada paso se ejecuta desde la API (por ejemplo, desde `/docs`). La programación automática llega en la etapa 8.
+| Etapa | Descripción                                                                 | Estado |
+| ----- | --------------------------------------------------------------------------- | ------ |
+| 1     | Base del proyecto: configuración, `/health`, estructura                     | ✅     |
+| 2     | Persistencia en JSON con escritura atómica y bloqueos                       | ✅     |
+| 3     | Fuentes (medios) y sus feeds RSS                                            | ✅     |
+| 4     | Recolección de titulares por edición y vista previa de feeds                | ✅     |
+| 5     | Usuarios, roles, suscripciones y administrador inicial                      | ✅     |
+| 6     | Modo semántico: embeddings locales, calibración y palabras exactas          | ✅     |
+| 7     | Correo diario: SMTP, plantilla HTML, vista previa y envíos de prueba        | ✅     |
+| 8     | Worker: recolecciones programadas, procesamiento, reintentos y recuperación | ✅     |
+| —     | Docker y Docker Compose                                                     | ✅     |
+| 9     | Autenticación de administradores                                            | ⏳     |
+| 10    | Modo IA (Ollama, OpenAI o Claude) con la noticia completa y resúmenes       | ⏳     |
+| 11    | Frontend y CI en GitHub Actions                                             | ⏳     |
 
 ---
 
@@ -58,17 +63,18 @@ Nexora no guarda un histórico de noticias: trabaja por **ediciones**. Una edici
 
 ```mermaid
 flowchart LR
-    A[Feeds RSS<br/>de cada medio] -->|varias veces al día| B[Recolección]
+    A[Feeds RSS<br/>de cada medio] -->|1, 7 y 13 h| B[Recolección]
     B --> C[(Titulares de<br/>la edición)]
-    C -->|19:00| D[Matching<br/>por usuario]
-    D --> E[Correo diario]
-    E --> F[Limpieza<br/>de la edición]
+    C -->|19:00| D[Recolección final]
+    D --> E[Matching<br/>por usuario]
+    E --> F[Correo diario]
+    F --> G[Limpieza<br/>de la edición]
 ```
 
 1. **Recolección.** Se leen los feeds de los medios habilitados. Cada titular se normaliza (URL sin parámetros de rastreo como `utm_*` o `fbclid`), se descarta si no tiene fecha o si cae fuera de la ventana de la edición, y se unen los duplicados.
 2. **Matching.** Cada titular se compara con las palabras clave de cada suscriptor y se calcula un score de 0 a 100.
 3. **Correo.** Cada suscriptor recibe un correo con sus noticias agrupadas por palabra clave. Las palabras sin resultados aparecen con "Sin noticias hoy", así el usuario sabe que el sistema sí revisó.
-4. **Limpieza.** Los datos de la edición se borran **solo cuando el procesamiento termina correctamente**.
+4. **Limpieza.** Los titulares, scores y coincidencias de la edición se borran **solo cuando el procesamiento termina**. El registro de envíos y de procesamientos se conserva durante unos días.
 
 ---
 
@@ -114,6 +120,64 @@ La calibración se hizo con unos 160 titulares reales de El Tiempo. Para revisar
 
 ---
 
+## Procesamiento automático
+
+El **worker** es un proceso aparte de la API que ejecuta las tareas a su hora:
+
+| Tarea         | Cuándo                                      | Qué hace                                                                 |
+| ------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| Recolección   | `COLLECTION_CRON` (por defecto 1, 7 y 13 h) | Recolecta la edición en curso                                            |
+| Procesamiento | `PROCESSING_HOUR` (por defecto 19 h)        | Recolección final → matching → correo → limpieza de la edición que cerró |
+| Reintentos    | Cada 5 minutos revisa si hay uno vencido    | Reenvía solo los correos que fallaron                                    |
+
+### Estados de un procesamiento
+
+```text
+running ──► completed                      Correos enviados y edición limpiada
+   │
+   ├──► retrying ──► completed             Algunos correos fallaron; un reintento los envió
+   │        │
+   │        └──► completed_with_errors     Se agotaron los reintentos: se limpia de todas formas
+   │
+   └──► failed                             Falló un paso: no se envía ni se limpia
+```
+
+- **Si un paso falla**, los siguientes no se ejecutan y los datos de la edición se conservan.
+- **Si algunos correos fallan**, la edición no se limpia: se reintenta cada `DELIVERY_RETRY_INTERVAL_MINUTES`, hasta `DELIVERY_MAX_RETRIES` veces.
+- **Si todos los feeds fallan en la recolección final** (por ejemplo, sin internet), se procesa con lo recolectado durante el día.
+- **Recuperación:** al arrancar, el worker revisa la última edición cerrada. Si quedó pendiente (el servidor estaba apagado a las 19:00) o fallida, la procesa en ese momento. Nunca procesa ediciones más antiguas.
+- **Retención:** los registros de procesamientos y de envíos se borran después de `PROCESSING_RUNS_RETENTION_DAYS` y `DELIVERIES_RETENTION_DAYS` días.
+
+### Una tarea a la vez
+
+La API, el worker y un cron externo pueden querer ejecutar la misma tarea al mismo tiempo. Cada tarea (recolección, matching, envío y procesamiento) toma un **bloqueo en archivo** dentro de `DATA/.locks/tasks/`. Si ya hay una en curso, la otra no se ejecuta y la API responde `409`. Si un proceso muere, el sistema operativo libera su bloqueo.
+
+### Dos formas de ejecutar el worker
+
+**Programador integrado** (recomendado; es lo que usa Docker Compose):
+
+```bash
+uv run nexora-worker run
+```
+
+**Comandos sueltos**, para usar el `crontab` del servidor o un CronJob de Kubernetes:
+
+```bash
+uv run nexora-worker collect    # Recolecta la edición en curso
+uv run nexora-worker process    # Procesa la edición que cerró (o la recupera)
+uv run nexora-worker retry      # Reintenta los correos fallidos pendientes
+```
+
+```cron
+0 1,7,13 * * *  cd /opt/nexora/backend && uv run nexora-worker collect
+0 19 * * *      cd /opt/nexora/backend && uv run nexora-worker process
+*/30 * * * *    cd /opt/nexora/backend && uv run nexora-worker retry
+```
+
+Cada comando termina con código `0` si salió bien y `1` si falló.
+
+---
+
 ## Arquitectura
 
 ### Stack
@@ -123,6 +187,7 @@ La calibración se hizo con unos 160 titulares reales de El Tiempo. Para revisar
 | Lenguaje                   | Python 3.13                                     |
 | Gestor de paquetes y build | [uv](https://docs.astral.sh/uv/) con `uv_build` |
 | API                        | FastAPI + Uvicorn                               |
+| Tareas programadas         | APScheduler 3                                   |
 | Validación y configuración | Pydantic v2 + pydantic-settings                 |
 | Cliente HTTP               | httpx2 (asíncrono)                              |
 | Lectura de feeds           | feedparser                                      |
@@ -130,6 +195,8 @@ La calibración se hizo con unos 160 titulares reales de El Tiempo. Para revisar
 | Contraseñas                | Argon2id (argon2-cffi)                          |
 | Plantillas de correo       | Jinja2                                          |
 | Correo                     | `smtplib` de la librería estándar               |
+| Bloqueos entre procesos    | filelock                                        |
+| Contenedores               | Docker + Docker Compose                         |
 | Pruebas y estilo           | pytest + Ruff                                   |
 
 ### Organización por funcionalidades
@@ -138,12 +205,13 @@ Cada módulo de negocio tiene las mismas piezas: `models` (entidad almacenada), 
 
 ```text
 backend/
+├── Dockerfile
 ├── pyproject.toml
 ├── .env.example
 ├── DATA/                          # Datos en JSON (no se versionan)
 ├── src/nexora/
-│   ├── main.py                    # Aplicación FastAPI y registro de routers
-│   ├── core/                      # Configuración, ediciones, errores, seguridad, enums
+│   ├── main.py                    # API: aplicación FastAPI y registro de routers
+│   ├── core/                      # Configuración, ediciones, errores, bloqueos, seguridad
 │   ├── infrastructure/
 │   │   ├── persistence/           # Almacenamiento JSON
 │   │   ├── feeds/                 # Lector RSS
@@ -156,8 +224,9 @@ backend/
 │   │   ├── articles/              # Titulares de cada edición
 │   │   ├── users/                 # Usuarios, roles y suscripciones
 │   │   ├── matching/              # Scores y coincidencias
-│   │   └── deliveries/            # Correo diario (plantillas en templates/)
-│   └── workers/                   # Tareas programadas (etapa 8)
+│   │   ├── deliveries/            # Correo diario (plantillas en templates/)
+│   │   └── processing/            # Procesamiento de ediciones, reintentos y horarios
+│   └── workers/                   # Worker: programador, tareas y CLI
 └── tests/
     ├── unit/
     └── integration/
@@ -177,23 +246,66 @@ Las fechas se guardan en UTC y se muestran en la zona horaria configurada.
 
 ---
 
-## Instalación
+## Ejecución con Docker
 
-Requisitos: [uv](https://docs.astral.sh/uv/getting-started/installation/). uv instala Python 3.13 si no lo tienes.
+Es la forma recomendada. El `docker-compose.yml` está en la **raíz del repositorio** y levanta dos contenedores de la misma imagen:
+
+| Servicio | Comando             | Puerto |
+| -------- | ------------------- | ------ |
+| `api`    | `nexora`            | `1930` |
+| `worker` | `nexora-worker run` | —      |
 
 ```bash
-git clone https://github.com/tu-usuario/nexora.git
-cd nexora/backend
-
-uv sync                     # Crea el entorno e instala las dependencias
-cp .env.example .env        # Ajusta los valores (ver Configuración)
-uv run nexora               # Inicia la API
+cd nexora
+cp backend/.env.example backend/.env    # y edítalo
+docker compose up -d --build
 ```
 
-- API: <http://127.0.0.1:8000>
-- Documentación interactiva (Swagger): <http://127.0.0.1:8000/docs>
+- API: <http://localhost:1930/docs>
+- Estado: `docker compose ps` (la API debe aparecer `healthy`)
+- Registros del worker: `docker compose logs -f worker`
+- Detener: `docker compose down`
 
-En desarrollo (`APP_ENV=development`) el servidor se recarga solo al guardar cambios.
+Detalles:
+
+- **Imagen en dos etapas:** uv instala las dependencias exactas de `uv.lock` y la imagen final solo lleva el entorno instalado y el código. Corre con un usuario sin privilegios.
+- **Volúmenes:** `nexora-data` guarda los JSON y `nexora-models` guarda el modelo de embeddings. Sobreviven a `docker compose down`; solo se borran con `docker compose down -v`.
+- **Configuración:** los contenedores leen `backend/.env`. Compose fija dentro del contenedor `APP_ENV=production`, `APP_HOST=0.0.0.0`, `APP_PORT=1930` y las rutas de datos y del modelo.
+- **Arranque ordenado:** el worker espera a que la API esté sana, porque la API crea los archivos de datos y el administrador inicial.
+- **Primer matching:** descarga el modelo (~1 GB) al volumen y tarda unos minutos; después queda guardado.
+
+Para pasar datos de una instalación local a Docker:
+
+```bash
+docker compose cp backend/DATA/. api:/app/DATA/
+# docker cp deja los archivos a nombre de root: se devuelven al usuario del contenedor
+# y se quitan los bloqueos copiados (se crean de nuevo solos).
+docker compose run --rm --no-deps --user root api \
+  sh -c "rm -rf /app/DATA/.locks && chown -R nexora:nexora /app/DATA"
+docker compose restart
+```
+
+> La API todavía no tiene autenticación y el puerto 1930 queda abierto a tu red. **No lo expongas a internet** hasta la etapa 9.
+
+---
+
+## Ejecución local
+
+Para desarrollar. Requisitos: [uv](https://docs.astral.sh/uv/getting-started/installation/), que instala Python 3.13 si no lo tienes.
+
+```bash
+cd nexora/backend
+uv sync                       # Crea el entorno e instala las dependencias
+cp .env.example .env          # Ajusta los valores (ver Configuración)
+
+uv run nexora                 # Terminal 1: la API
+uv run nexora-worker run      # Terminal 2: el worker (opcional)
+```
+
+- API: <http://127.0.0.1:8000> (puerto de `APP_PORT`)
+- Documentación interactiva: <http://127.0.0.1:8000/docs>
+
+En desarrollo (`APP_ENV=development`) la API se recarga sola al guardar cambios.
 
 Al arrancar por primera vez, Nexora crea los archivos de `DATA/` y, si no existe ningún administrador, crea uno con los datos de `INITIAL_ADMIN_*`.
 
@@ -201,17 +313,29 @@ Al arrancar por primera vez, Nexora crea los archivos de `DATA/` y, si no existe
 
 ## Configuración
 
-Todo se configura con variables de entorno o con el archivo `.env`. Una variable desconocida o un valor inválido detienen el arranque con un mensaje claro.
+Todo se configura con variables de entorno o con el archivo `backend/.env`. Una variable desconocida o un valor inválido detienen el arranque con un mensaje claro.
 
 ### Aplicación y ediciones
 
-| Variable                | Por defecto          | Descripción                                    |
-| ----------------------- | -------------------- | ---------------------------------------------- |
-| `APP_ENV`               | `development`        | `development`, `production` o `test`           |
-| `APP_HOST` / `APP_PORT` | `127.0.0.1` / `8000` | Dirección de la API                            |
-| `APP_TIMEZONE`          | `America/Bogota`     | Zona horaria de las ediciones y de los correos |
-| `DATA_DIR`              | `DATA`               | Carpeta de datos (relativa a `backend/`)       |
-| `PROCESSING_HOUR`       | `19`                 | Hora de cierre de la edición                   |
+| Variable                | Por defecto          | Descripción                                               |
+| ----------------------- | -------------------- | --------------------------------------------------------- |
+| `APP_ENV`               | `development`        | `development`, `production` o `test`                      |
+| `APP_HOST` / `APP_PORT` | `127.0.0.1` / `8000` | Dirección de la API (en Docker: `0.0.0.0` / `1930`)       |
+| `APP_TIMEZONE`          | `America/Bogota`     | Zona horaria de las ediciones, los horarios y los correos |
+| `DATA_DIR`              | `DATA`               | Carpeta de datos (relativa a `backend/`)                  |
+| `PROCESSING_HOUR`       | `19`                 | Hora de cierre de la edición y del procesamiento          |
+
+### Procesamiento automático
+
+| Variable                          | Por defecto      | Descripción                                                       |
+| --------------------------------- | ---------------- | ----------------------------------------------------------------- |
+| `COLLECTION_CRON`                 | `0 1,7,13 * * *` | Recolecciones durante el día, en formato cron y en `APP_TIMEZONE` |
+| `DELIVERY_RETRY_INTERVAL_MINUTES` | `30`             | Minutos entre reintentos de correos fallidos                      |
+| `DELIVERY_MAX_RETRIES`            | `3`              | Reintentos antes de terminar como `completed_with_errors`         |
+| `PROCESSING_RUNS_RETENTION_DAYS`  | `30`             | Días que se conserva el registro de procesamientos                |
+| `DELIVERIES_RETENTION_DAYS`       | `30`             | Días que se conserva el registro de envíos                        |
+
+En `COLLECTION_CRON`, para el día de la semana usa nombres (`mon-fri`): los números no siguen la convención de cron.
 
 ### Recolección
 
@@ -271,13 +395,13 @@ Solo se usan si no existe ningún administrador. Si las dejas vacías, Nexora ar
 
 Una cuenta personal de Gmail permite alrededor de 500 destinatarios al día, suficiente para una instalación pequeña.
 
-> El archivo `.env` está en `.gitignore`. Nunca subas credenciales al repositorio.
+> El archivo `.env` está en `.gitignore` y en `.dockerignore`. Nunca subas credenciales al repositorio ni a una imagen.
 
 ---
 
 ## Uso paso a paso
 
-Todos los pasos se pueden hacer desde `/docs`.
+Todos los pasos se pueden hacer desde `/docs`. Con el worker corriendo, los pasos 2, 5 y 6 ocurren solos; aquí se muestran para hacerlos a mano.
 
 **1. Agrega un medio con sus feeds.**
 
@@ -341,23 +465,23 @@ POST /matching/test
 { "keyword": "economía", "limit": 20 }
 ```
 
-**5. Calcula las coincidencias.**
+**5. Calcula las coincidencias y revisa el correo.**
 
 ```http
 POST /matching/run
 GET  /matching/matches?user_id={id}
-```
-
-Cada coincidencia indica si fue un tema o un nombre exacto, si hubo mención literal y su score semántico.
-
-**6. Revisa y envía el correo.**
-
-```http
 GET  /deliveries/preview?user_id={id}        # Ábrelo en el navegador
 POST /deliveries/test                        # { "to": "tu-correo@gmail.com" }
-POST /deliveries/send
-GET  /deliveries
 ```
+
+**6. Procesa la edición completa.**
+
+```http
+POST /processing/run?edition=AAAA-MM-DD&cleanup=false
+GET  /processing/runs
+```
+
+Con `cleanup=false` se hace todo (recolección, matching y correo) pero se conservan los datos, ideal para probar. Los correos ya enviados de una edición no se repiten.
 
 > **Ojo con la hora:** desde las 19:00 la "edición actual" pasa a ser la del día siguiente, que todavía está vacía. Si pruebas de noche, envía `edition=AAAA-MM-DD` de forma explícita.
 
@@ -428,15 +552,23 @@ Reglas del envío:
 - Los administradores también reciben el correo si tienen una suscripción.
 - Los titulares se escapan en el HTML y solo se enlazan URLs `http(s)`.
 
+### Procesamiento
+
+| Método | Ruta                                | Descripción                                                           |
+| ------ | ----------------------------------- | --------------------------------------------------------------------- |
+| `POST` | `/processing/run?edition=&cleanup=` | Procesa una edición a mano (por defecto, la última cerrada)           |
+| `GET`  | `/processing/runs?edition=&limit=`  | Historial de procesamientos con el detalle de cada paso               |
+| `GET`  | `/processing/schedule`              | Próximas recolecciones, próximo procesamiento y reintentos pendientes |
+
 ### Errores
 
-| Código | Cuándo                                                                                             |
-| ------ | -------------------------------------------------------------------------------------------------- |
-| `404`  | El recurso no existe                                                                               |
-| `409`  | Conflicto: duplicado, operación en curso o regla de negocio (por ejemplo, el último administrador) |
-| `422`  | Datos inválidos                                                                                    |
-| `500`  | Archivo de datos corrupto                                                                          |
-| `502`  | El servidor de correo rechazó el envío                                                             |
+| Código | Cuándo                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| `404`  | El recurso no existe                                                                           |
+| `409`  | Conflicto: duplicado, tarea en curso o regla de negocio (por ejemplo, el último administrador) |
+| `422`  | Datos inválidos                                                                                |
+| `500`  | Archivo de datos corrupto                                                                      |
+| `502`  | El servidor de correo rechazó el envío                                                         |
 
 ---
 
@@ -448,8 +580,9 @@ uv run ruff check .         # Estilo y errores comunes
 uv run pytest               # Pruebas
 ```
 
-- **Más de 190 pruebas** unitarias y de integración.
+- **Más de 210 pruebas** unitarias y de integración.
 - **Sin red:** los lectores de feeds, el modelo de embeddings y el servidor de correo se reemplazan por versiones falsas, y cada prueba usa su propio almacenamiento temporal.
+- **Sin esperar al reloj:** los horarios del worker, los reintentos y la recuperación se prueban calculando las próximas ejecuciones y llamando al servicio directamente.
 - La prueba con el modelo real se omite por defecto porque descarga el modelo:
 
   ```bash
@@ -462,44 +595,47 @@ Antes de cada commit se ejecutan los tres comandos.
 
 ## Decisiones de diseño
 
-| Decisión                              | Motivo                                                                                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ediciones sin histórico**           | El producto es un resumen diario, no un archivo. Mantiene los datos pequeños y la privacidad simple                                                                       |
-| **RSS antes que scraping HTML**       | Los feeds son estables, livianos y respetuosos con los medios. El scraping HTML (Playwright) queda para medios sin RSS y para descargar la noticia completa en el modo IA |
-| **Embeddings locales con FastEmbed**  | Sin costo por consulta, sin enviar datos a terceros y sin PyTorch: la imagen de Docker queda liviana                                                                      |
-| **Score calibrado por modelo**        | Un porcentaje que significa lo mismo sin importar el modelo, y umbrales que el usuario puede entender                                                                     |
-| **Temas y nombres exactos separados** | Los nombres propios formados por palabras comunes generan falsos positivos en la búsqueda semántica                                                                       |
-| **Un solo modelo `users` con `role`** | Un administrador también puede recibir el correo; dos tablas duplicarían datos                                                                                            |
-| **Argon2id para contraseñas**         | Algoritmo recomendado actualmente para el almacenamiento de contraseñas                                                                                                   |
-| **JSON en lugar de base de datos**    | Instalación de un solo comando para pocos usuarios. Todo pasa por `BaseStorage`, así que se puede migrar                                                                  |
-| **Correo en HTML y texto**            | Se lee bien en cualquier cliente y reduce la probabilidad de caer en spam                                                                                                 |
-| **SMTP estándar**                     | Funciona con Gmail, Outlook o un servidor propio, sin SDKs de proveedores                                                                                                 |
+| Decisión                               | Motivo                                                                                                                                                          |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ediciones sin histórico**            | El producto es un resumen diario, no un archivo. Mantiene los datos pequeños y la privacidad simple                                                             |
+| **RSS antes que scraping HTML**        | Los feeds son estables, livianos y respetuosos con los medios. El scraping HTML (Playwright) queda para medios sin RSS y para la noticia completa en el modo IA |
+| **Embeddings locales con FastEmbed**   | Sin costo por consulta, sin enviar datos a terceros y sin PyTorch: la imagen de Docker queda liviana                                                            |
+| **Score calibrado por modelo**         | Un porcentaje que significa lo mismo sin importar el modelo, y umbrales que el usuario puede entender                                                           |
+| **Temas y nombres exactos separados**  | Los nombres propios formados por palabras comunes generan falsos positivos en la búsqueda semántica                                                             |
+| **Worker separado de la API**          | La API solo atiende peticiones y el worker solo ejecuta tareas. Un reinicio de la API no interrumpe el procesamiento                                            |
+| **Bloqueos en archivo por tarea**      | API, worker y cron comparten los datos: ninguna tarea se ejecuta dos veces a la vez, venga de donde venga                                                       |
+| **APScheduler 3 y comandos para cron** | El programador integrado es lo más simple; los comandos sueltos permiten usar el cron del sistema o de Kubernetes                                               |
+| **Reintentos antes de limpiar**        | Si la edición se limpiara con correos fallidos, ya no se podrían reenviar                                                                                       |
+| **Un solo modelo `users` con `role`**  | Un administrador también puede recibir el correo; dos tablas duplicarían datos                                                                                  |
+| **Argon2id para contraseñas**          | Algoritmo recomendado actualmente para el almacenamiento de contraseñas                                                                                         |
+| **JSON en lugar de base de datos**     | Instalación de un solo comando para pocos usuarios. Todo pasa por `BaseStorage`, así que se puede migrar                                                        |
+| **Correo en HTML y texto**             | Se lee bien en cualquier cliente y reduce la probabilidad de caer en spam                                                                                       |
+| **SMTP estándar**                      | Funciona con Gmail, Outlook o un servidor propio, sin SDKs de proveedores                                                                                       |
+| **Modelo descargado en el primer uso** | La imagen de Docker queda liviana y cambiar de modelo no exige reconstruirla                                                                                    |
 
 ---
 
 ## Limitaciones conocidas
 
-- Los feeds de algunos medios solo publican los últimos 10 titulares por sección; si se recolecta pocas veces al día, se pueden perder noticias.
+- La API todavía no tiene autenticación (llega en la etapa 9): **no la expongas a internet**.
+- Los feeds de algunos medios solo publican los últimos 10 titulares por sección; con pocas recolecciones al día se pueden perder noticias.
 - Los titulares muy cortos pueden obtener similitudes moderadas con casi cualquier tema.
 - El correo aún no tiene enlace para darse de baja: el suscriptor le pide al administrador que pause su suscripción.
-- La API aún no tiene autenticación (llega en la etapa 9): **no la expongas a internet** todavía.
 - El modo IA todavía no está disponible: sus suscriptores se omiten en el envío.
+- La recuperación procesa solo la última edición cerrada. Si el servidor estuvo apagado más de un día, las ediciones anteriores se pierden.
 
 ---
 
 ## Hoja de ruta
 
-- **Etapa 8:** recolecciones programadas durante el día y proceso de las 19:00 (recolección final, matching, correo y limpieza), con registro de cada ejecución.
 - **Etapa 9:** inicio de sesión de administradores y protección de los endpoints.
 - **Etapa 10:** modo IA con Ollama, OpenAI o Claude: descarga de la noticia completa, score con IA y resúmenes por palabra clave.
-- **Etapa 11:** frontend, imágenes de Docker, CI en GitHub Actions.
+- **Etapa 11:** frontend (panel de administración) y CI en GitHub Actions.
 - **Después:** fuentes HTML con Playwright para medios sin RSS.
 
 ---
 
 ## Capturas
-
-<!-- Guarda las imágenes en backend/docs/images/ con estos nombres. -->
 
 | Documentación interactiva                     | Correo diario                                            |
 | --------------------------------------------- | -------------------------------------------------------- |

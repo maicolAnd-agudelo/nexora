@@ -14,7 +14,7 @@ htmlcov/
 AGENTS.md
 DATA/
 # Configuración local y datos de la instancia
-.env
+
 DATA/*
 !DATA/.gitkeep
 
@@ -57,7 +57,6 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
-.env*
 node_modules/
 # vercel
 .vercel
