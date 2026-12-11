@@ -1,0 +1,68 @@
+"""Registro del procesamiento de cada edición."""
+
+from datetime import date, datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+from nexora.core.ids import new_id
+
+
+class ProcessingTrigger(StrEnum):
+    SCHEDULED = "scheduled"  # Lo lanzó el programador o el cron.
+    MANUAL = "manual"  # Lo lanzó un administrador desde la API.
+    RECOVERY = "recovery"  # El worker arrancó y encontró la edición pendiente.
+
+
+class ProcessingStatus(StrEnum):
+    RUNNING = "running"
+    RETRYING = "retrying"  # Algunos correos fallaron: hay reintentos pendientes.
+    COMPLETED = "completed"
+    COMPLETED_WITH_ERRORS = "completed_with_errors"  # Se agotaron los reintentos.
+    FAILED = "failed"  # Un paso falló: no se envió o no se limpió; los datos se conservan.
+
+
+class StepName(StrEnum):
+    COLLECTION = "collection"
+    MATCHING = "matching"
+    DELIVERY = "delivery"
+    CLEANUP = "cleanup"
+
+
+class StepStatus(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCESS = "success"
+    PARTIAL = "partial"  # Correo: algunos envíos fallaron.
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+class ProcessingStep(BaseModel):
+    name: StepName
+    status: StepStatus = StepStatus.PENDING
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    summary: dict[str, int] = Field(default_factory=dict)
+    error: str | None = None
+
+
+def _all_steps() -> list[ProcessingStep]:
+    return [ProcessingStep(name=name) for name in StepName]
+
+
+class ProcessingRun(BaseModel):
+    id: str = Field(default_factory=new_id)
+    edition: date
+    trigger: ProcessingTrigger
+    status: ProcessingStatus = ProcessingStatus.RUNNING
+    cleanup: bool = True  # False: procesamiento de prueba que conserva los datos.
+    steps: list[ProcessingStep] = Field(default_factory=_all_steps)
+    delivery_attempts: int = 0
+    next_retry_at: datetime | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
+    error: str | None = None
+
+    def step(self, name: StepName) -> ProcessingStep:
+        return next(step for step in self.steps if step.name == name)

@@ -9,6 +9,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "apscheduler>=3.11,<4",
     "argon2-cffi>=25.1.0",
     "certifi>=2026.11.20",
     "fastapi>=0.165.1",
@@ -26,6 +27,7 @@ dependencies = [
 
 [project.scripts]
 nexora = "nexora.main:run"
+nexora-worker = "nexora.workers.main:run"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]

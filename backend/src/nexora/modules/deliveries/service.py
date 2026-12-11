@@ -1,6 +1,5 @@
 """Envío del correo diario a los suscriptores."""
 
-import threading
 from collections.abc import Callable
 from datetime import date, datetime
 
@@ -8,7 +7,8 @@ from nexora.core.clock import utc_now
 from nexora.core.config import Settings
 from nexora.core.editions import current_edition
 from nexora.core.enums import SubscriptionMode
-from nexora.core.exceptions import ConflictError, NotFoundError, ValidationFailedError
+from nexora.core.exceptions import NotFoundError, ValidationFailedError
+from nexora.core.locks import TaskName, task_lock
 from nexora.infrastructure.email import EmailSender, EmailSendError, OutgoingEmail
 from nexora.modules.articles.models import Article
 from nexora.modules.articles.repository import ArticleRepository
@@ -27,9 +27,7 @@ from nexora.modules.users.repository import UserRepository
 
 TEST_PREFIX = "[Prueba] "
 AI_NOT_AVAILABLE = "El modo IA aún no está disponible."
-
-# Un solo envío a la vez por proceso: evita correos duplicados.
-_send_lock = threading.Lock()
+DELIVERY_BUSY = "Ya hay un envío de correos en curso."
 
 
 class DeliveryService:
@@ -98,13 +96,10 @@ class DeliveryService:
         """Envía a todos los usuarios activos con suscripción, administradores incluidos.
 
         Usa las coincidencias ya calculadas: el matching se ejecuta antes.
+        Un solo envío a la vez entre todos los procesos (API, worker y cron).
         """
-        if not _send_lock.acquire(blocking=False):
-            raise ConflictError("Ya hay un envío de correos en curso.")
-        try:
+        with task_lock(self._settings, TaskName.DELIVERY, DELIVERY_BUSY):
             return self._send_edition(edition or self._edition(), force)
-        finally:
-            _send_lock.release()
 
     def _send_edition(self, edition: date, force: bool) -> DeliveryRunResult:
         previous = {

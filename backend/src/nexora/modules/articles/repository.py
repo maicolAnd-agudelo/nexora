@@ -27,3 +27,10 @@ class ArticleRepository:
         self._storage.replace_all(
             self._collection, others + [article.model_dump(mode="json") for article in articles]
         )
+
+    def delete_edition(self, edition: date) -> int:
+        """Borra los titulares de una edición y devuelve cuántos había."""
+        count = len(self.list_by_edition(edition))
+        if count:
+            self.replace_edition(edition, [])
+        return count

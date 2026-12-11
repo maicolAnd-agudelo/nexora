@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from apscheduler.triggers.cron import CronTrigger
 from pydantic import EmailStr, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -52,6 +53,12 @@ class Settings(BaseSettings):
     email_from_name: str = "Nexora"
     email_max_items_per_keyword: int = Field(default=10, ge=1, le=50)
 
+    collection_cron: str = "0 1,7,13 * * *"
+    delivery_retry_interval_minutes: int = Field(default=30, ge=1, le=1440)
+    delivery_max_retries: int = Field(default=3, ge=0, le=20)
+    processing_runs_retention_days: int = Field(default=30, ge=1)
+    deliveries_retention_days: int = Field(default=30, ge=1)
+
     @field_validator("app_timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
@@ -59,6 +66,15 @@ class Settings(BaseSettings):
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError(f"Zona horaria no válida: {value!r}") from exc
+        return value
+
+    @field_validator("collection_cron")
+    @classmethod
+    def validate_cron(cls, value: str) -> str:
+        try:
+            CronTrigger.from_crontab(value, timezone="UTC")
+        except ValueError as exc:
+            raise ValueError(f"Expresión cron no válida: {value!r} ({exc})") from exc
         return value
 
     @field_validator("data_dir", "embeddings_cache_dir")

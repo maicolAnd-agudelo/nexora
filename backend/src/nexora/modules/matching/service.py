@@ -1,6 +1,5 @@
 """Cálculo de similitud y coincidencias entre palabras clave y titulares."""
 
-import threading
 from collections.abc import Callable, Sequence
 from datetime import date, datetime
 
@@ -10,7 +9,7 @@ from nexora.core.clock import utc_now
 from nexora.core.config import Settings
 from nexora.core.editions import current_edition
 from nexora.core.enums import KeywordType, SubscriptionMode
-from nexora.core.exceptions import ConflictError
+from nexora.core.locks import TaskName, task_lock
 from nexora.infrastructure.embeddings import (
     BaseEmbedder,
     EmbedderProvider,
@@ -35,11 +34,9 @@ from nexora.modules.users.models import User
 from nexora.modules.users.repository import UserRepository
 
 LITERAL_MODEL = "literal"
+MATCHING_BUSY = "Ya hay un cálculo de coincidencias en curso."
 
 type ScoreKey = tuple[KeywordType, str]
-
-# Un solo cálculo a la vez por proceso: evita que dos ejecuciones pisen los resultados.
-_run_lock = threading.Lock()
 
 
 def _round(value: float) -> float:
@@ -137,13 +134,12 @@ class MatchingService:
     # ------------------------------------------------------------------- cálculo
 
     def run_semantic(self, edition: date | None = None) -> MatchingRunResult:
-        """Calcula scores y coincidencias de los usuarios en modo semántico."""
-        if not _run_lock.acquire(blocking=False):
-            raise ConflictError("Ya hay un cálculo de coincidencias en curso.")
-        try:
+        """Calcula scores y coincidencias de los usuarios en modo semántico.
+
+        Un solo cálculo a la vez entre todos los procesos (API, worker y cron).
+        """
+        with task_lock(self._settings, TaskName.MATCHING, MATCHING_BUSY):
             return self._run_semantic(edition or current_edition(self._settings, self._now()))
-        finally:
-            _run_lock.release()
 
     def _run_semantic(self, edition: date) -> MatchingRunResult:
         mode = SubscriptionMode.SEMANTIC

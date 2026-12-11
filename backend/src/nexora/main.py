@@ -14,6 +14,7 @@ from nexora.infrastructure.persistence import get_storage
 from nexora.modules.articles.router import router as articles_router
 from nexora.modules.deliveries.router import router as deliveries_router
 from nexora.modules.matching.router import router as matching_router
+from nexora.modules.processing.router import router as processing_router
 from nexora.modules.scraping.router import router as scraping_router
 from nexora.modules.sources.router import router as sources_router
 from nexora.modules.users.bootstrap import bootstrap_initial_admin
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(articles_router)
     app.include_router(matching_router)
     app.include_router(deliveries_router)
+    app.include_router(processing_router)
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

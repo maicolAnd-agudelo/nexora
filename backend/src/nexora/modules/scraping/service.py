@@ -8,7 +8,8 @@ from nexora.core.clock import utc_now
 from nexora.core.config import Settings
 from nexora.core.editions import EditionWindow, current_edition, edition_window
 from nexora.core.enums import SourceType
-from nexora.core.exceptions import ConflictError, ValidationFailedError
+from nexora.core.exceptions import ValidationFailedError
+from nexora.core.locks import TaskName, task_lock
 from nexora.infrastructure.feeds import FeedEntry, FeedFetchError, FeedReader
 from nexora.modules.articles.models import Article
 from nexora.modules.articles.repository import ArticleRepository
@@ -28,8 +29,7 @@ from nexora.modules.sources.repository import SourceRepository
 
 type FeedOutcome = list[FeedEntry] | FeedFetchError
 
-# Una sola recolección a la vez por proceso: evita que dos ejecuciones pisen articles.json.
-_collection_lock = asyncio.Lock()
+COLLECTION_BUSY = "Ya hay una recolección en curso."
 
 
 def classify_entry(entry: FeedEntry, window: EditionWindow) -> DiscardReason | None:
@@ -90,10 +90,11 @@ class CollectionService:
         return await self.collect(current_edition(self._settings, self._now()))
 
     async def collect(self, edition: date) -> ScrapingRun:
-        """Recolecta titulares para `edition`. Solo acepta noticias de su ventana."""
-        if _collection_lock.locked():
-            raise ConflictError("Ya hay una recolección en curso.")
-        async with _collection_lock:
+        """Recolecta titulares para `edition`. Solo acepta noticias de su ventana.
+
+        Una sola recolección a la vez entre todos los procesos (API, worker y cron).
+        """
+        with task_lock(self._settings, TaskName.COLLECTION, COLLECTION_BUSY):
             return await self._collect(edition)
 
     async def _collect(self, edition: date) -> ScrapingRun:

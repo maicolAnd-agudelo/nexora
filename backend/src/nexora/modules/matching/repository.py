@@ -39,6 +39,16 @@ class MatchingRepository:
         records = self._storage.find(Collection.MATCHES, **filters)
         return [Match.model_validate(record) for record in records]
 
+    def delete_edition(self, edition: date) -> tuple[int, int]:
+        """Borra scores y coincidencias de una edición (todos los modos).
+
+        Devuelve cuántos scores y cuántas coincidencias se borraron.
+        """
+        return (
+            self._delete(Collection.KEYWORD_SCORES, edition),
+            self._delete(Collection.MATCHES, edition),
+        )
+
     def _replace(
         self,
         collection: Collection,
@@ -53,3 +63,11 @@ class MatchingRepository:
             if not (record.get("edition") == iso and record.get("mode") == mode.value)
         ]
         self._storage.replace_all(collection, others + records)
+
+    def _delete(self, collection: Collection, edition: date) -> int:
+        iso = edition.isoformat()
+        records = self._storage.list_all(collection)
+        kept = [record for record in records if record.get("edition") != iso]
+        if len(kept) != len(records):
+            self._storage.replace_all(collection, kept)
+        return len(records) - len(kept)
