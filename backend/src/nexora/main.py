@@ -5,13 +5,15 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from nexora import __version__
 from nexora.core.config import get_settings
 from nexora.core.error_handlers import register_error_handlers
 from nexora.infrastructure.persistence import get_storage
 from nexora.modules.articles.router import router as articles_router
+from nexora.modules.auth.dependencies import require_admin
+from nexora.modules.auth.router import router as auth_router
 from nexora.modules.deliveries.router import router as deliveries_router
 from nexora.modules.matching.router import router as matching_router
 from nexora.modules.processing.router import router as processing_router
@@ -19,6 +21,18 @@ from nexora.modules.scraping.router import router as scraping_router
 from nexora.modules.sources.router import router as sources_router
 from nexora.modules.users.bootstrap import bootstrap_initial_admin
 from nexora.modules.users.router import router as users_router
+
+# Routers que exigen un administrador con sesión. Un router nuevo se agrega aquí y
+# queda protegido: no hay forma de dejar un endpoint abierto por olvido.
+PROTECTED_ROUTERS = (
+    users_router,
+    sources_router,
+    scraping_router,
+    articles_router,
+    matching_router,
+    deliveries_router,
+    processing_router,
+)
 
 
 @asynccontextmanager
@@ -41,13 +55,11 @@ def create_app() -> FastAPI:
     )
 
     register_error_handlers(app)
-    app.include_router(users_router)
-    app.include_router(sources_router)
-    app.include_router(scraping_router)
-    app.include_router(articles_router)
-    app.include_router(matching_router)
-    app.include_router(deliveries_router)
-    app.include_router(processing_router)
+
+    # Públicos: /health y /auth/login (el resto de /auth exige sesión por sí mismo).
+    app.include_router(auth_router)
+    for router in PROTECTED_ROUTERS:
+        app.include_router(router, dependencies=[Depends(require_admin)])
 
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:

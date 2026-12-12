@@ -54,7 +54,9 @@ docker compose up -d --build
 - Ver qué hace el worker: `docker compose logs -f worker`
 - Detener: `docker compose down` (los datos se conservan en volúmenes)
 
-> **Importante:** la API todavía no tiene autenticación. No la expongas a internet hasta que llegue el inicio de sesión de administradores.
+Inicia sesión en `/docs` con el botón **Authorize**, usando el correo y la contraseña del administrador inicial que pusiste en el `.env`.
+
+> **Importante:** para exponer Nexora a internet, ponlo detrás de un proxy inverso con HTTPS (Caddy, Nginx o Traefik).
 
 ---
 
@@ -66,7 +68,7 @@ docker compose up -d --build
 - [x] Correo diario con plantilla HTML
 - [x] Procesamiento automático con worker, reintentos y recuperación
 - [x] Docker y Docker Compose
-- [ ] Autenticación de administradores
+- [x] Autenticación de administradores con JWT
 - [ ] Modo IA (Ollama, OpenAI o Claude) con resúmenes de la noticia completa
 - [ ] Panel de administración web
 - [ ] Fuentes sin RSS (Playwright)

@@ -17,6 +17,7 @@ from nexora.modules.deliveries.models import Delivery, DeliveryStatus
 from nexora.modules.deliveries.renderer import RenderedEmail, render_digest
 from nexora.modules.deliveries.repository import DeliveryRepository
 from nexora.modules.deliveries.schemas import (
+    DeliveryPlan,
     DeliveryRunResult,
     EmailTestRequest,
     EmailTestResult,
@@ -89,6 +90,37 @@ class DeliveryService:
 
         self._sender.send(email)  # EmailSendError sube al router: 502.
         return EmailTestResult(to=request.to, subject=email.subject)
+
+    # -------------------------------------------------------------------- ensayo
+
+    def plan_edition(self, edition: date | None = None) -> DeliveryPlan:
+        """Ensayo: calcula qué correos se enviarían, sin enviar ni registrar nada.
+
+        Arma cada correo con la plantilla, así un error en ella también aparece en el ensayo.
+        """
+        target = edition or self._edition()
+        sent_before = {
+            delivery.user_id
+            for delivery in self._deliveries.list_by_edition(target)
+            if delivery.status == DeliveryStatus.SENT
+        }
+        articles = {article.id: article for article in self._articles.list_by_edition(target)}
+        would_send = skipped = already_sent = 0
+
+        for user in self._users.list_all():
+            if not user.enabled or user.subscription is None:
+                continue
+            if user.id in sent_before:
+                already_sent += 1
+            elif user.subscription.mode == SubscriptionMode.AI:
+                skipped += 1
+            else:
+                render_digest(self._digest_for(user, target, articles))
+                would_send += 1
+
+        return DeliveryPlan(
+            edition=target, would_send=would_send, skipped=skipped, already_sent=already_sent
+        )
 
     # --------------------------------------------------------------------- envío
 

@@ -21,6 +21,8 @@ dependencies = [
     "numpy>=2.5.5",
     "pydantic-settings>=2.16.4",
     "pydantic[email]>=2.14.4",
+    "pyjwt>=2.15.1",
+    "python-multipart>=0.0.34",
     "tzdata>=2026.6",
     "uvicorn[standard]>=0.55.0",
 ]

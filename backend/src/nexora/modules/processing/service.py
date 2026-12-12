@@ -110,9 +110,10 @@ class ProcessingService:
         """Procesa la última edición cerrada, salvo que ya esté terminada o en reintentos.
 
         Sirve tanto para el horario de las 19:00 como para la recuperación al arrancar.
+        Los ensayos no cuentan: una edición ensayada se sigue procesando de verdad.
         """
         edition = self.closed_edition()
-        latest = self._runs.latest_for(edition)
+        latest = self._latest_real_run(edition)
         if latest is not None and (
             latest.status in FINISHED or latest.status == ProcessingStatus.RETRYING
         ):
@@ -120,24 +121,33 @@ class ProcessingService:
         return await self.process(edition, trigger)
 
     async def process(
-        self, edition: date, trigger: ProcessingTrigger, cleanup: bool = True
+        self, edition: date, trigger: ProcessingTrigger, dry_run: bool = False
     ) -> ProcessingRun:
         with task_lock(self._settings, TaskName.PROCESSING, PROCESSING_BUSY):
             self._close_interrupted()
             run = ProcessingRun(
-                edition=edition, trigger=trigger, cleanup=cleanup, started_at=self._now()
+                edition=edition, trigger=trigger, dry_run=dry_run, started_at=self._now()
             )
             self._runs.add(run)
-            log.info("Procesando la edición %s (%s).", edition, trigger)
+            log.info(
+                "Procesando la edición %s (%s%s).",
+                edition,
+                trigger,
+                ", ensayo" if dry_run else "",
+            )
 
             try:
                 await self._run_step(run, StepName.COLLECTION, lambda: self._collect(edition))
                 await self._run_step(run, StepName.MATCHING, lambda: self._match(edition))
-                delivery = await self._run_step(
-                    run, StepName.DELIVERY, lambda: self._deliver(edition)
-                )
-                run.delivery_attempts = 1
-                await self._after_delivery(run, delivery["failed"])
+                if dry_run:
+                    await self._run_step(run, StepName.DELIVERY, lambda: self._plan(edition))
+                    await self._finish(run, with_errors=False)
+                else:
+                    delivery = await self._run_step(
+                        run, StepName.DELIVERY, lambda: self._deliver(edition)
+                    )
+                    run.delivery_attempts = 1
+                    await self._after_delivery(run, delivery["failed"])
             except StepFailedError as exc:
                 self._fail(run, str(exc))
             return run
@@ -233,6 +243,14 @@ class ProcessingService:
             "already_sent": result.already_sent,
         }
 
+    async def _plan(self, edition: date) -> dict[str, int]:
+        plan = await asyncio.to_thread(self._deliveries.plan_edition, edition)
+        return {
+            "would_send": plan.would_send,
+            "skipped": plan.skipped,
+            "already_sent": plan.already_sent,
+        }
+
     async def _after_delivery(self, run: ProcessingRun, failed: int) -> None:
         """Decide si se termina el procesamiento o se programa otro reintento."""
         step = run.step(StepName.DELIVERY)
@@ -257,12 +275,12 @@ class ProcessingService:
         )
 
     async def _finish(self, run: ProcessingRun, with_errors: bool) -> None:
-        if run.cleanup:
+        if run.dry_run:
+            run.step(StepName.CLEANUP).status = StepStatus.SKIPPED
+        else:
             await self._run_step(
                 run, StepName.CLEANUP, lambda: asyncio.to_thread(self._cleanup, run.edition)
             )
-        else:
-            run.step(StepName.CLEANUP).status = StepStatus.SKIPPED
 
         run.status = (
             ProcessingStatus.COMPLETED_WITH_ERRORS if with_errors else ProcessingStatus.COMPLETED
@@ -285,6 +303,10 @@ class ProcessingService:
         return {"articles": articles, "keyword_scores": scores, "matches": matches}
 
     # ------------------------------------------------------------------ estados
+
+    def _latest_real_run(self, edition: date) -> ProcessingRun | None:
+        runs = [run for run in self._runs.list_by_edition(edition) if not run.dry_run]
+        return max(runs, key=lambda run: run.started_at, default=None)
 
     def _fail(self, run: ProcessingRun, error: str) -> None:
         for step in run.steps:

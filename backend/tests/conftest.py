@@ -32,6 +32,12 @@ os.environ["DATA_DIR"] = _TEST_DATA_DIR
 # Las pruebas no crean el administrador inicial definido en el .env local.
 os.environ["INITIAL_ADMIN_EMAIL"] = ""
 os.environ["INITIAL_ADMIN_PASSWORD"] = ""
+# Clave de firma generada en el DATA_DIR temporal, no la del .env local.
+os.environ["JWT_SECRET_KEY"] = ""
+
+# Límites del inicio de sesión con los que trabajan las pruebas de autenticación.
+TEST_LOGIN_MAX_ATTEMPTS = 5
+TEST_LOGIN_LOCKOUT = timedelta(minutes=15)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -53,14 +59,54 @@ def storage(tmp_path: Path) -> JSONStorage:
 
 @pytest.fixture
 def client(storage: JSONStorage) -> Iterator[TestClient]:
-    """Cliente de la API que usa el almacenamiento de la prueba."""
+    """Cliente de la API con sesión de administrador, que usa el almacenamiento de la prueba.
+
+    La autenticación se reemplaza por un administrador de prueba: así las pruebas de cada
+    módulo no tienen que iniciar sesión. Las de autenticación usan `anon_client`.
+    """
     # Importación local: la aplicación debe cargarse después de fijar las variables.
+    from fastapi.testclient import TestClient
+
+    from nexora.core.clock import utc_now
+    from nexora.core.enums import UserRole
+    from nexora.infrastructure.persistence import get_storage
+    from nexora.main import app
+    from nexora.modules.auth.dependencies import require_admin
+    from nexora.modules.users.models import User
+
+    now = utc_now()
+    test_admin = User(
+        id="admin-de-pruebas",
+        name="Admin de pruebas",
+        email="admin-de-pruebas@example.com",
+        role=UserRole.ADMIN,
+        password_hash="sin-uso",
+        created_at=now,
+        updated_at=now,
+    )
+    app.dependency_overrides[get_storage] = lambda: storage
+    app.dependency_overrides[require_admin] = lambda: test_admin
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def anon_client(storage: JSONStorage) -> Iterator[TestClient]:
+    """Cliente sin sesión: la autenticación es la real. Para probar login y permisos."""
     from fastapi.testclient import TestClient
 
     from nexora.infrastructure.persistence import get_storage
     from nexora.main import app
+    from nexora.modules.auth.attempts import LoginAttempts
+    from nexora.modules.auth.dependencies import get_login_attempts
 
+    # Contador nuevo en cada prueba: los intentos fallidos de una no afectan a otra.
+    attempts = LoginAttempts(max_attempts=TEST_LOGIN_MAX_ATTEMPTS, lockout=TEST_LOGIN_LOCKOUT)
     app.dependency_overrides[get_storage] = lambda: storage
+    app.dependency_overrides[get_login_attempts] = lambda: attempts
 
     with TestClient(app) as test_client:
         yield test_client

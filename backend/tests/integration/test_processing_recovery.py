@@ -202,6 +202,18 @@ def test_recovery_processes_the_closed_edition_once(
     assert asyncio.run(service.process_closed_edition(ProcessingTrigger.RECOVERY)) is None
 
 
+def test_dry_run_does_not_block_the_real_processing(
+    storage: BaseStorage, reader: FakeFeedReader, outbox: FakeEmailSender, closed: date
+) -> None:
+    service = make_service(storage, reader, outbox)
+    asyncio.run(service.process(closed, ProcessingTrigger.MANUAL, dry_run=True))
+
+    run = asyncio.run(service.process_closed_edition(ProcessingTrigger.RECOVERY))
+
+    assert run is not None and run.status == ProcessingStatus.COMPLETED
+    assert [email.to_address for email in outbox.sent] == [EMAIL]
+
+
 def test_interrupted_run_is_marked_failed(
     storage: BaseStorage, reader: FakeFeedReader, outbox: FakeEmailSender, closed: date
 ) -> None:

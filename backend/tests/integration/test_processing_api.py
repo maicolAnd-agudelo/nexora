@@ -101,8 +101,16 @@ def statuses(run: dict[str, Any]) -> dict[str, str]:
     return {step["name"]: step["status"] for step in run["steps"]}
 
 
+def step_summary(run: dict[str, Any], name: str) -> dict[str, int]:
+    return next(step["summary"] for step in run["steps"] if step["name"] == name)
+
+
 def articles_of(client: TestClient, edition: date) -> list[Any]:
     return client.get("/articles", params={"edition": edition.isoformat()}).json()
+
+
+def deliveries_of(client: TestClient, edition: date) -> list[Any]:
+    return client.get("/deliveries", params={"edition": edition.isoformat()}).json()
 
 
 def test_processing_runs_every_step_and_cleans_the_edition(
@@ -112,24 +120,40 @@ def test_processing_runs_every_step_and_cleans_the_edition(
 
     assert run["status"] == "completed"
     assert run["trigger"] == "manual"
+    assert run["dry_run"] is False
     assert set(statuses(run).values()) == {"success"}
     assert [email.to_address for email in outbox.sent] == ["ana@example.com"]
     assert articles_of(client, edition) == []
     matches = client.get("/matching/matches", params={"edition": edition.isoformat()})
     assert matches.json() == []
     # El registro de envíos se conserva (tiene su propia retención).
-    [delivery] = client.get("/deliveries", params={"edition": edition.isoformat()}).json()
+    [delivery] = deliveries_of(client, edition)
     assert delivery["status"] == "sent"
 
 
-def test_cleanup_false_keeps_the_data(
+def test_dry_run_sends_nothing_and_keeps_the_data(
     client: TestClient, prepared: None, outbox: FakeEmailSender, edition: date
 ) -> None:
-    run = process(client, edition, cleanup="false")
+    run = process(client, edition, dry_run="true")
 
     assert run["status"] == "completed"
+    assert run["dry_run"] is True
+    assert statuses(run)["delivery"] == "success"
     assert statuses(run)["cleanup"] == "skipped"
+    assert step_summary(run, "delivery") == {"would_send": 1, "skipped": 0, "already_sent": 0}
+    assert outbox.sent == []
+    assert deliveries_of(client, edition) == []
     assert len(articles_of(client, edition)) == 1
+
+
+def test_real_run_after_dry_run_still_sends(
+    client: TestClient, prepared: None, outbox: FakeEmailSender, edition: date
+) -> None:
+    process(client, edition, dry_run="true")
+    run = process(client, edition)
+
+    assert step_summary(run, "delivery")["sent"] == 1
+    assert [email.to_address for email in outbox.sent] == ["ana@example.com"]
 
 
 def test_failed_step_stops_the_pipeline_and_keeps_the_data(

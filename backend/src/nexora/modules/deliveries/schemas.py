@@ -29,3 +29,12 @@ class DeliveryRunResult(BaseModel):
     skipped: int
     already_sent: int
     deliveries: list[Delivery]
+
+
+class DeliveryPlan(BaseModel):
+    """Ensayo: lo que se enviaría en una edición, sin enviar ni registrar nada."""
+
+    edition: date
+    would_send: int
+    skipped: int
+    already_sent: int

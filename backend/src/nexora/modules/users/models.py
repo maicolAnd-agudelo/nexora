@@ -84,6 +84,8 @@ class User(BaseModel):
     email: EmailStr
     role: UserRole
     password_hash: str | None = None
+    # Versión de credenciales: cambia con la contraseña o el logout e invalida los tokens viejos.
+    token_version: int = Field(default=0, ge=0)
     enabled: bool = True
     subscription: Subscription | None = None
     created_at: datetime

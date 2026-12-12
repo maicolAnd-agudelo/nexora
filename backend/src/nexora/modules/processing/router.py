@@ -14,14 +14,16 @@ router = APIRouter(prefix="/processing", tags=["processing"])
 
 @router.post("/run", response_model=ProcessingRun)
 async def run_processing(
-    service: ProcessingServiceDep, edition: date | None = None, cleanup: bool = True
+    service: ProcessingServiceDep, edition: date | None = None, dry_run: bool = False
 ) -> ProcessingRun:
     """Procesa una edición a mano: recolección final, matching, correo y limpieza.
 
-    Por defecto procesa la última edición cerrada. Con cleanup=false conserva los datos.
+    Por defecto procesa la última edición cerrada. Con dry_run=true es un ensayo:
+    recolecta y calcula, arma los correos y cuenta cuántos saldrían, pero no envía
+    ni registra nada y conserva los datos. No afecta el procesamiento real de las 19:00.
     """
     target = edition or service.closed_edition()
-    return await service.process(target, ProcessingTrigger.MANUAL, cleanup=cleanup)
+    return await service.process(target, ProcessingTrigger.MANUAL, dry_run=dry_run)
 
 
 @router.get("/runs", response_model=list[ProcessingRun])
