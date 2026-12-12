@@ -56,7 +56,9 @@ class ProcessingRun(BaseModel):
     edition: date
     trigger: ProcessingTrigger
     status: ProcessingStatus = ProcessingStatus.RUNNING
-    cleanup: bool = True  # False: procesamiento de prueba que conserva los datos.
+    # Ensayo: recolecta y calcula, pero no envía correos ni borra datos.
+    # No cuenta como procesamiento de la edición: no bloquea el real ni la recuperación.
+    dry_run: bool = False
     steps: list[ProcessingStep] = Field(default_factory=_all_steps)
     delivery_attempts: int = 0
     next_retry_at: datetime | None = None
