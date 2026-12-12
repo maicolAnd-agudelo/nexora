@@ -68,11 +68,13 @@ class UserService:
         return self._save(user, changes)
 
     def delete_user(self, user_id: str) -> None:
+        # Un administrador eliminado pierde sus sesiones: su token ya no encuentra al usuario.
         user = self.get_user(user_id)
         self._ensure_not_last_active_admin(user, "eliminar")
         self._repository.delete(user_id)
 
     def set_enabled(self, user_id: str, enabled: bool) -> User:
+        # Un administrador pausado pierde sus sesiones: solo los activos pasan la autenticación.
         user = self.get_user(user_id)
         if not enabled:
             self._ensure_not_last_active_admin(user, "pausar")
@@ -108,10 +110,16 @@ class UserService:
         if user.role == UserRole.ADMIN:
             raise ConflictError("El usuario ya es administrador.")
         return self._save(
-            user, {"role": UserRole.ADMIN, "password_hash": hash_password(data.password)}
+            user,
+            {
+                "role": UserRole.ADMIN,
+                "password_hash": hash_password(data.password),
+                "token_version": user.token_version + 1,
+            },
         )
 
     def demote(self, user_id: str) -> User:
+        # Al dejar de ser administrador, sus tokens dejan de pasar la autenticación.
         user = self.get_user(user_id)
         if user.role == UserRole.SUBSCRIBER:
             raise ConflictError("El usuario ya es suscriptor.")
@@ -123,10 +131,17 @@ class UserService:
         return self._save(user, {"role": UserRole.SUBSCRIBER, "password_hash": None})
 
     def change_password(self, user_id: str, data: PasswordChange) -> User:
+        """Cambia la contraseña de un administrador y cierra todas sus sesiones."""
         user = self.get_user(user_id)
         if user.role != UserRole.ADMIN:
             raise ValidationFailedError("Solo los administradores tienen contraseña.")
-        return self._save(user, {"password_hash": hash_password(data.password)})
+        return self._save(
+            user,
+            {
+                "password_hash": hash_password(data.password),
+                "token_version": user.token_version + 1,
+            },
+        )
 
     # ------------------------------------------------------------------- privados
 

@@ -13,6 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[3]
 
 DEFAULT_EMBEDDINGS_MODEL = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
+MIN_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -42,6 +43,11 @@ class Settings(BaseSettings):
     initial_admin_name: str = "Admin"
     initial_admin_email: str | None = None
     initial_admin_password: SecretStr | None = None
+
+    jwt_secret_key: SecretStr | None = None
+    jwt_expire_minutes: int = Field(default=60, ge=5, le=1440)
+    login_max_attempts: int = Field(default=5, ge=1, le=100)
+    login_lockout_minutes: int = Field(default=15, ge=1, le=1440)
 
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)
@@ -87,6 +93,7 @@ class Settings(BaseSettings):
     @field_validator(
         "initial_admin_email",
         "initial_admin_password",
+        "jwt_secret_key",
         "smtp_host",
         "smtp_username",
         "email_from_address",
@@ -97,6 +104,16 @@ class Settings(BaseSettings):
         # Una variable vacía en el .env equivale a no configurarla.
         if isinstance(value, str) and not value.strip():
             return None
+        return value
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < MIN_JWT_SECRET_LENGTH:
+            raise ValueError(
+                f"JWT_SECRET_KEY debe tener al menos {MIN_JWT_SECRET_LENGTH} caracteres "
+                "(genera una con: openssl rand -hex 32), o déjala vacía para generarla."
+            )
         return value
 
     @field_validator("smtp_password", mode="before")

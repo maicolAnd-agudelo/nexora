@@ -23,6 +23,7 @@ La idea central es que el proyecto **funcione sin depender de APIs externas de p
 - [Cómo funciona](#cómo-funciona)
 - [Modo semántico](#modo-semántico)
 - [Procesamiento automático](#procesamiento-automático)
+- [Autenticación](#autenticación)
 - [Arquitectura](#arquitectura)
 - [Ejecución con Docker](#ejecución-con-docker)
 - [Ejecución local](#ejecución-local)
@@ -51,7 +52,7 @@ La idea central es que el proyecto **funcione sin depender de APIs externas de p
 | 7     | Correo diario: SMTP, plantilla HTML, vista previa y envíos de prueba        | ✅     |
 | 8     | Worker: recolecciones programadas, procesamiento, reintentos y recuperación | ✅     |
 | —     | Docker y Docker Compose                                                     | ✅     |
-| 9     | Autenticación de administradores                                            | ⏳     |
+| 9     | Autenticación de administradores con JWT                                    | ✅     |
 | 10    | Modo IA (Ollama, OpenAI o Claude) con la noticia completa y resúmenes       | ⏳     |
 | 11    | Frontend y CI en GitHub Actions                                             | ⏳     |
 
@@ -178,26 +179,67 @@ Cada comando termina con código `0` si salió bien y `1` si falló.
 
 ---
 
+## Autenticación
+
+Solo los **administradores** inician sesión; los suscriptores nunca entran, solo reciben correos. Todos los endpoints exigen un administrador con sesión, salvo `GET /health` (lo usa el healthcheck de Docker) y `POST /auth/login`.
+
+### Cómo iniciar sesión
+
+- **En `/docs`:** botón **Authorize** → escribe tu correo en `username` y tu contraseña → **Authorize**. Desde ahí todas las peticiones de Swagger llevan el token.
+- **Desde código o `curl`:**
+
+  ```bash
+  curl -X POST http://localhost:1930/auth/login \
+    -d "username=admin@example.com" -d "password=tu-contraseña"
+  # → {"access_token": "eyJ...", "token_type": "bearer", "expires_in": 3600}
+
+  curl http://localhost:1930/users -H "Authorization: Bearer eyJ..."
+  ```
+
+El login usa el formulario estándar de OAuth2 (`application/x-www-form-urlencoded`), por eso el correo va en el campo `username`.
+
+### Tokens
+
+- **JWT firmado con `HS256`**, válido por `JWT_EXPIRE_MINUTES` (60 por defecto). Lleva el id del administrador (`sub`), la versión de sus credenciales (`ver`), la emisión y la expiración. Pasado ese tiempo se vuelve a iniciar sesión.
+- **Clave de firma:** la de `JWT_SECRET_KEY` si está definida. Si no, Nexora genera una aleatoria la primera vez y la guarda en `DATA/.secrets/jwt.key`, con permisos solo para su usuario; así las sesiones sobreviven a los reinicios.
+
+### Revocación
+
+Un JWT normalmente sigue siendo válido hasta que expira. Nexora lo evita así:
+
+- En cada petición se carga al administrador del token: si fue **pausado, eliminado o convertido en suscriptor**, el token deja de servir al instante.
+- Cada usuario tiene una versión de credenciales (`token_version`). **Cambiar la contraseña** o **cerrar sesión** la incrementa, y todos los tokens anteriores de ese administrador quedan inválidos.
+
+`POST /auth/logout` cierra, por lo tanto, todas las sesiones de ese administrador. `POST /auth/me/password` cambia tu contraseña (pide la actual) y devuelve un token nuevo para que sigas trabajando.
+
+### Protección del login
+
+- Un correo inexistente, una contraseña incorrecta o un suscriptor reciben **el mismo mensaje**: "Correo o contraseña incorrectos". Si el correo no existe, la contraseña igual se verifica contra un hash de relleno, así que el tiempo de respuesta tampoco revela qué correos están registrados.
+- Tras `LOGIN_MAX_ATTEMPTS` intentos fallidos (5 por defecto), ese correo queda bloqueado `LOGIN_LOCKOUT_MINUTES` minutos (15 por defecto) y la API responde `429` con la cabecera `Retry-After`. El contador vive en memoria: se reinicia si la API se reinicia.
+
+---
+
 ## Arquitectura
 
 ### Stack
 
-| Componente                 | Herramienta                                     |
-| -------------------------- | ----------------------------------------------- |
-| Lenguaje                   | Python 3.13                                     |
-| Gestor de paquetes y build | [uv](https://docs.astral.sh/uv/) con `uv_build` |
-| API                        | FastAPI + Uvicorn                               |
-| Tareas programadas         | APScheduler 3                                   |
-| Validación y configuración | Pydantic v2 + pydantic-settings                 |
-| Cliente HTTP               | httpx2 (asíncrono)                              |
-| Lectura de feeds           | feedparser                                      |
-| Embeddings                 | FastEmbed (ONNX) + NumPy                        |
-| Contraseñas                | Argon2id (argon2-cffi)                          |
-| Plantillas de correo       | Jinja2                                          |
-| Correo                     | `smtplib` de la librería estándar               |
-| Bloqueos entre procesos    | filelock                                        |
-| Contenedores               | Docker + Docker Compose                         |
-| Pruebas y estilo           | pytest + Ruff                                   |
+| Componente                 | Herramienta                                      |
+| -------------------------- | ------------------------------------------------ |
+| Lenguaje                   | Python 3.13                                      |
+| Gestor de paquetes y build | [uv](https://docs.astral.sh/uv/) con `uv_build`  |
+| API                        | FastAPI + Uvicorn                                |
+| Tareas programadas         | APScheduler 3                                    |
+| Validación y configuración | Pydantic v2 + pydantic-settings                  |
+| Cliente HTTP               | httpx2 (asíncrono)                               |
+| Lectura de feeds           | feedparser                                       |
+| Embeddings                 | FastEmbed (ONNX) + NumPy                         |
+| Contraseñas                | Argon2id (argon2-cffi)                           |
+| Autenticación              | JWT (PyJWT) con el flujo de contraseña de OAuth2 |
+| Plantillas de correo       | Jinja2                                           |
+| Correo                     | `smtplib` de la librería estándar                |
+| Bloqueos entre procesos    | filelock                                         |
+| Contenedores               | Docker + Docker Compose                          |
+| Pruebas y estilo           | pytest + Ruff                                    |
 
 ### Organización por funcionalidades
 
@@ -225,7 +267,8 @@ backend/
 │   │   ├── users/                 # Usuarios, roles y suscripciones
 │   │   ├── matching/              # Scores y coincidencias
 │   │   ├── deliveries/            # Correo diario (plantillas en templates/)
-│   │   └── processing/            # Procesamiento de ediciones, reintentos y horarios
+│   │   ├── processing/            # Procesamiento de ediciones, reintentos y horarios
+│   │   └── auth/                  # Login, tokens JWT, sesión actual y bloqueo de intentos
 │   └── workers/                   # Worker: programador, tareas y CLI
 └── tests/
     ├── unit/
@@ -285,7 +328,7 @@ docker compose run --rm --no-deps --user root api \
 docker compose restart
 ```
 
-> La API todavía no tiene autenticación y el puerto 1930 queda abierto a tu red. **No lo expongas a internet** hasta la etapa 9.
+> El puerto 1930 queda abierto a tu red y la API exige iniciar sesión. Para exponerla a internet, ponla detrás de un proxy inverso con HTTPS (Caddy, Nginx o Traefik): sin HTTPS, la contraseña y el token viajan sin cifrar.
 
 ---
 
@@ -363,6 +406,17 @@ En `COLLECTION_CRON`, para el día de la semana usa nombres (`mon-fri`): los nú
 
 Solo se usan si no existe ningún administrador. Si las dejas vacías, Nexora arranca y muestra una advertencia.
 
+### Autenticación
+
+| Variable                | Por defecto | Descripción                                                                                                  |
+| ----------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `JWT_SECRET_KEY`        | —           | Clave para firmar los tokens (mínimo 32 caracteres). Vacía: se genera y se guarda en `DATA/.secrets/jwt.key` |
+| `JWT_EXPIRE_MINUTES`    | `60`        | Duración de una sesión                                                                                       |
+| `LOGIN_MAX_ATTEMPTS`    | `5`         | Intentos fallidos antes de bloquear el correo                                                                |
+| `LOGIN_LOCKOUT_MINUTES` | `15`        | Minutos de bloqueo                                                                                           |
+
+Para definir tu propia clave: `openssl rand -hex 32`. Si la cambias, todas las sesiones abiertas se cierran.
+
 ### Correo (SMTP)
 
 | Variable                          | Por defecto | Descripción                                               |
@@ -402,6 +456,8 @@ Una cuenta personal de Gmail permite alrededor de 500 destinatarios al día, suf
 ## Uso paso a paso
 
 Todos los pasos se pueden hacer desde `/docs`. Con el worker corriendo, los pasos 2, 5 y 6 ocurren solos; aquí se muestran para hacerlos a mano.
+
+**0. Inicia sesión** con el administrador inicial: botón **Authorize** en `/docs` (ver [Autenticación](#autenticación)).
 
 **1. Agrega un medio con sus feeds.**
 
@@ -470,18 +526,20 @@ POST /matching/test
 ```http
 POST /matching/run
 GET  /matching/matches?user_id={id}
-GET  /deliveries/preview?user_id={id}        # Ábrelo en el navegador
+GET  /deliveries/preview?user_id={id}        # Desde /docs: la respuesta muestra el HTML
 POST /deliveries/test                        # { "to": "tu-correo@gmail.com" }
 ```
 
 **6. Procesa la edición completa.**
 
 ```http
-POST /processing/run?edition=AAAA-MM-DD&cleanup=false
+POST /processing/run?edition=AAAA-MM-DD&dry_run=true
 GET  /processing/runs
 ```
 
-Con `cleanup=false` se hace todo (recolección, matching y correo) pero se conservan los datos, ideal para probar. Los correos ya enviados de una edición no se repiten.
+Con `dry_run=true` es un **ensayo**: recolecta y calcula las coincidencias, arma cada correo y cuenta cuántos se enviarían, pero no envía ni registra nada y conserva los datos. Así puedes probar a cualquier hora sin afectar el correo real de las 19:00. Para ver el correo en tu bandeja usa `POST /deliveries/test`.
+
+Sin `dry_run`, el procesamiento es real: envía los correos y limpia la edición. Los correos ya enviados de una edición no se repiten.
 
 > **Ojo con la hora:** desde las 19:00 la "edición actual" pasa a ser la del día siguiente, que todavía está vacía. Si pruebas de noche, envía `edition=AAAA-MM-DD` de forma explícita.
 
@@ -489,13 +547,22 @@ Con `cleanup=false` se hace todo (recolección, matching y correo) pero se conse
 
 ## Referencia de la API
 
-La referencia completa, con esquemas y ejemplos, está en `/docs`.
+La referencia completa, con esquemas y ejemplos, está en `/docs`. Todos los endpoints exigen la cabecera `Authorization: Bearer <token>`, salvo `/health` y `/auth/login`.
+
+### Autenticación
+
+| Método | Ruta                | Descripción                                                     |
+| ------ | ------------------- | --------------------------------------------------------------- |
+| `POST` | `/auth/login`       | Correo (`username`) y contraseña → token JWT. Público           |
+| `POST` | `/auth/logout`      | Cierra todas las sesiones del administrador                     |
+| `GET`  | `/auth/me`          | El administrador de la sesión                                   |
+| `POST` | `/auth/me/password` | Cambia tu contraseña (pide la actual) y devuelve un token nuevo |
 
 ### Sistema
 
-| Método | Ruta      | Descripción                                  |
-| ------ | --------- | -------------------------------------------- |
-| `GET`  | `/health` | Estado, versión, entorno y hora del servidor |
+| Método | Ruta      | Descripción                                           |
+| ------ | --------- | ----------------------------------------------------- |
+| `GET`  | `/health` | Estado, versión, entorno y hora del servidor. Público |
 
 ### Fuentes
 
@@ -554,19 +621,21 @@ Reglas del envío:
 
 ### Procesamiento
 
-| Método | Ruta                                | Descripción                                                           |
-| ------ | ----------------------------------- | --------------------------------------------------------------------- |
-| `POST` | `/processing/run?edition=&cleanup=` | Procesa una edición a mano (por defecto, la última cerrada)           |
-| `GET`  | `/processing/runs?edition=&limit=`  | Historial de procesamientos con el detalle de cada paso               |
-| `GET`  | `/processing/schedule`              | Próximas recolecciones, próximo procesamiento y reintentos pendientes |
+| Método | Ruta                                | Descripción                                                                                                                   |
+| ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/processing/run?edition=&dry_run=` | Procesa una edición a mano (por defecto, la última cerrada). Con `dry_run=true` es un ensayo: no envía correos ni borra datos |
+| `GET`  | `/processing/runs?edition=&limit=`  | Historial de procesamientos con el detalle de cada paso                                                                       |
+| `GET`  | `/processing/schedule`              | Próximas recolecciones, próximo procesamiento y reintentos pendientes                                                         |
 
 ### Errores
 
 | Código | Cuándo                                                                                         |
 | ------ | ---------------------------------------------------------------------------------------------- |
+| `401`  | Falta el token, no es válido, expiró o fue revocado; o correo y contraseña incorrectos         |
 | `404`  | El recurso no existe                                                                           |
 | `409`  | Conflicto: duplicado, tarea en curso o regla de negocio (por ejemplo, el último administrador) |
 | `422`  | Datos inválidos                                                                                |
+| `429`  | Demasiados intentos de inicio de sesión fallidos (ver `Retry-After`)                           |
 | `500`  | Archivo de datos corrupto                                                                      |
 | `502`  | El servidor de correo rechazó el envío                                                         |
 
@@ -580,7 +649,7 @@ uv run ruff check .         # Estilo y errores comunes
 uv run pytest               # Pruebas
 ```
 
-- **Más de 210 pruebas** unitarias y de integración.
+- **Más de 230 pruebas** unitarias y de integración.
 - **Sin red:** los lectores de feeds, el modelo de embeddings y el servidor de correo se reemplazan por versiones falsas, y cada prueba usa su propio almacenamiento temporal.
 - **Sin esperar al reloj:** los horarios del worker, los reintentos y la recuperación se prueban calculando las próximas ejecuciones y llamando al servicio directamente.
 - La prueba con el modelo real se omite por defecto porque descarga el modelo:
@@ -607,6 +676,8 @@ Antes de cada commit se ejecutan los tres comandos.
 | **APScheduler 3 y comandos para cron** | El programador integrado es lo más simple; los comandos sueltos permiten usar el cron del sistema o de Kubernetes                                               |
 | **Reintentos antes de limpiar**        | Si la edición se limpiara con correos fallidos, ya no se podrían reenviar                                                                                       |
 | **Un solo modelo `users` con `role`**  | Un administrador también puede recibir el correo; dos tablas duplicarían datos                                                                                  |
+| **JWT con versión de credenciales**    | Tokens sin estado en el servidor, pero revocables: cada petición comprueba que el administrador siga activo y que la versión del token coincida                 |
+| **Clave de firma autogenerada**        | Quien instala no tiene que inventar una clave; quien quiera controlarla la define en el `.env`                                                                  |
 | **Argon2id para contraseñas**          | Algoritmo recomendado actualmente para el almacenamiento de contraseñas                                                                                         |
 | **JSON en lugar de base de datos**     | Instalación de un solo comando para pocos usuarios. Todo pasa por `BaseStorage`, así que se puede migrar                                                        |
 | **Correo en HTML y texto**             | Se lee bien en cualquier cliente y reduce la probabilidad de caer en spam                                                                                       |
@@ -617,7 +688,9 @@ Antes de cada commit se ejecutan los tres comandos.
 
 ## Limitaciones conocidas
 
-- La API todavía no tiene autenticación (llega en la etapa 9): **no la expongas a internet**.
+- La API no sirve HTTPS por sí misma: para exponerla a internet usa un proxy inverso con HTTPS.
+- No hay refresh token: pasada la hora de sesión se vuelve a iniciar sesión.
+- `/deliveries/preview` exige el token, así que no se puede abrir como un enlace normal del navegador; se ve desde `/docs`.
 - Los feeds de algunos medios solo publican los últimos 10 titulares por sección; con pocas recolecciones al día se pueden perder noticias.
 - Los titulares muy cortos pueden obtener similitudes moderadas con casi cualquier tema.
 - El correo aún no tiene enlace para darse de baja: el suscriptor le pide al administrador que pause su suscripción.
@@ -628,7 +701,6 @@ Antes de cada commit se ejecutan los tres comandos.
 
 ## Hoja de ruta
 
-- **Etapa 9:** inicio de sesión de administradores y protección de los endpoints.
 - **Etapa 10:** modo IA con Ollama, OpenAI o Claude: descarga de la noticia completa, score con IA y resúmenes por palabra clave.
 - **Etapa 11:** frontend (panel de administración) y CI en GitHub Actions.
 - **Después:** fuentes HTML con Playwright para medios sin RSS.

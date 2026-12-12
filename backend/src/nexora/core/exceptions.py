@@ -1,9 +1,11 @@
 """Excepciones propias de Nexora.
 
-Las excepciones genéricas (NotFoundError, ConflictError, ValidationFailedError) se
-traducen a respuestas HTTP en core/error_handlers.py.
+Las excepciones genéricas (NotFoundError, ConflictError, ValidationFailedError,
+AuthenticationError, TooManyAttemptsError) se traducen a respuestas HTTP en
+core/error_handlers.py.
 """
 
+import math
 from pathlib import Path
 
 
@@ -21,6 +23,22 @@ class ConflictError(NexoraError):
 
 class ValidationFailedError(NexoraError):
     """Los datos no cumplen las reglas del negocio (HTTP 422)."""
+
+
+class AuthenticationError(NexoraError):
+    """Credenciales incorrectas, o token ausente, inválido, expirado o revocado (HTTP 401)."""
+
+
+class TooManyAttemptsError(NexoraError):
+    """Demasiados intentos de inicio de sesión fallidos (HTTP 429)."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        minutes = max(1, math.ceil(retry_after_seconds / 60))
+        super().__init__(
+            "Demasiados intentos fallidos. Intenta de nuevo en "
+            f"{minutes} minuto{'' if minutes == 1 else 's'}."
+        )
 
 
 class StorageError(NexoraError):
