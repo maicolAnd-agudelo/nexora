@@ -1,0 +1,71 @@
+"""Esquemas de la API de IA."""
+
+from datetime import date
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from nexora.core.types import NonEmptyStr
+from nexora.modules.ai.models import AISettings
+from nexora.modules.contents.models import ContentMethod
+
+# ------------------------------------------------------------------ configuración
+
+
+class AIConfigUpdate(AISettings):
+    """Configuración completa (PUT): los campos que falten toman su valor por defecto."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AIStatus(BaseModel):
+    configured: bool
+    provider: str
+    base_url: str | None
+    model: str
+    reachable: bool
+    model_available: bool
+    available_models: list[str]
+    error: str | None
+
+
+# ------------------------------------------------------------------------ prueba
+
+
+class AITestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    keyword: NonEmptyStr = Field(max_length=100)
+    edition: date | None = None
+    model: str | None = None  # Para comparar modelos sin cambiar la configuración.
+    summarize: bool = True
+    threshold: int = Field(default=60, ge=1, le=100)  # Score mínimo para entrar al resumen.
+
+
+class AITestCandidate(BaseModel):
+    article_id: str
+    title: str
+    source_name: str
+    url: str
+    semantic_score: float
+    literal_match: bool
+    ai_score: int
+
+
+class AITestSource(BaseModel):
+    title: str
+    url: str
+    method: ContentMethod
+    partial: bool
+    chars: int
+
+
+class AITestResponse(BaseModel):
+    keyword: str
+    model: str
+    edition: date
+    total_articles: int
+    candidates: list[AITestCandidate]
+    scoring_seconds: float | None
+    summary: str | None
+    summary_sources: list[AITestSource]
+    summary_seconds: float | None
