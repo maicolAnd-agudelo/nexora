@@ -1,5 +1,6 @@
 """Pruebas de la vista previa de extracción de una noticia, con un servidor falso."""
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -14,6 +15,7 @@ from nexora.modules.contents.dependencies import get_http_client
 from nexora.modules.sources.models import Source
 
 NEWS_URL = "https://medio.example.com/nota"
+JSONLD_URL = "https://medio.example.com/nota-jsonld"
 MISSING_URL = "https://medio.example.com/no-existe"
 
 PARAGRAPH = (
@@ -32,12 +34,22 @@ NEWS_HTML = f"""
 </body></html>
 """
 
+JSONLD_BODY = json.dumps(
+    {"@type": "NewsArticle", "isAccessibleForFree": False, "articleBody": PARAGRAPH * 3}
+)
+JSONLD_HTML = f"""
+<html><head><script type="application/ld+json">{JSONLD_BODY}</script></head>
+<body><p>Contenido exclusivo para suscriptores.</p></body></html>
+"""
+
 
 @pytest.fixture
 def pages(client: TestClient) -> Iterator[None]:
     def handler(request: httpx2.Request) -> httpx2.Response:
         if str(request.url) == NEWS_URL:
             return httpx2.Response(200, text=NEWS_HTML)
+        if str(request.url) == JSONLD_URL:
+            return httpx2.Response(200, text=JSONLD_HTML)
         return httpx2.Response(404, text="No encontrada")
 
     fake_client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
@@ -88,7 +100,20 @@ def test_preview_without_selector_uses_trafilatura(
     result = preview(client, source_id, NEWS_URL)
 
     assert result["method"] == "trafilatura"
+    assert result["partial"] is False
     assert "cinco sets" in result["text"]
+
+
+def test_preview_uses_jsonld_and_reports_paywalled_text(
+    client: TestClient, storage: BaseStorage, pages: None
+) -> None:
+    source_id = add_source(storage, None)
+
+    result = preview(client, source_id, JSONLD_URL)
+
+    assert result["method"] == "jsonld"
+    assert result["partial"] is True
+    assert result["text"].startswith("La final masculina")
 
 
 def test_preview_reports_download_errors(

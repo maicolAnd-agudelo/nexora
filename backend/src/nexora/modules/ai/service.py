@@ -36,6 +36,10 @@ def _elapsed(start: float) -> float:
     return round(perf_counter() - start, 2)
 
 
+def _score_or_minus_one(score: int | None) -> int:
+    return -1 if score is None else score
+
+
 class AIService:
     def __init__(
         self,
@@ -123,6 +127,7 @@ class AIService:
             edition=edition,
             total_articles=len(articles),
             candidates=[],
+            unscored=0,
             scoring_seconds=None,
             summary=None,
             summary_sources=[],
@@ -147,11 +152,22 @@ class AIService:
         provider = self._provider_factory(config)
         try:
             start = perf_counter()
-            scores = await asyncio.to_thread(score_with_ai, provider, request.keyword, candidates)
+            scores = await asyncio.to_thread(
+                score_with_ai,
+                provider,
+                request.keyword,
+                candidates,
+                config.section_match_floor,
+            )
             response.scoring_seconds = _elapsed(start)
+            response.unscored = sum(1 for score in scores.values() if score is None)
+            # Los que quedaron sin puntaje van al final.
             ranked = sorted(
                 candidates,
-                key=lambda candidate: (scores[candidate.article.id], candidate.semantic_score),
+                key=lambda candidate: (
+                    _score_or_minus_one(scores[candidate.article.id]),
+                    candidate.semantic_score,
+                ),
                 reverse=True,
             )
             response.candidates = [
@@ -162,6 +178,7 @@ class AIService:
                     url=candidate.article.url,
                     semantic_score=candidate.semantic_score,
                     literal_match=candidate.literal_match,
+                    section_match=candidate.section_match,
                     ai_score=scores[candidate.article.id],
                 )
                 for candidate in ranked
@@ -170,7 +187,7 @@ class AIService:
             chosen = [
                 candidate.article
                 for candidate in ranked
-                if scores[candidate.article.id] >= request.threshold
+                if _score_or_minus_one(scores[candidate.article.id]) >= request.threshold
             ][: config.articles_per_summary]
             if request.summarize and chosen:
                 contents = await self._contents.fetch(edition, chosen)

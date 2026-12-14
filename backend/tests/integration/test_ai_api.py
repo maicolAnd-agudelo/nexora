@@ -31,7 +31,10 @@ para la próxima edición del torneo, que se jugará otra vez a comienzos del ve
 
 
 class FakeProvider:
-    """Puntúa 90 los titulares que mencionan "tenis" y 10 los demás."""
+    """Puntúa 90 los titulares que mencionan "tenis" y 10 los demás.
+
+    `omit` simula un modelo que se salta ids: título -> cuántas llamadas lo omite.
+    """
 
     model = "fake"
 
@@ -39,6 +42,7 @@ class FakeProvider:
         self.fail = False
         self.models = ["gemma3:4b", "qwen2.5:latest"]
         self.prompts: list[str] = []
+        self.omit: dict[str, int] = {}
         self.closed = 0
 
     def list_models(self) -> list[str]:
@@ -50,10 +54,13 @@ class FakeProvider:
         if self.fail:
             raise AIError("Ollama no responde.")
         self.prompts.append(prompt)
-        scores = [
-            {"id": int(number), "score": 90 if "tenis" in title.lower() else 10}
-            for number, title in re.findall(r"^\[(\d+)\] (.+)$", prompt, re.MULTILINE)
-        ]
+        scores = []
+        for number, line in re.findall(r"^\[(\d+)\] (.+)$", prompt, re.MULTILINE):
+            skipped = next((title for title in self.omit if title in line), None)
+            if skipped and self.omit[skipped] > 0:
+                self.omit[skipped] -= 1
+                continue
+            scores.append({"id": int(number), "score": 90 if "tenis" in line.lower() else 10})
         return {"scores": scores}
 
     def generate_text(self, system: str, prompt: str) -> str:
@@ -192,8 +199,37 @@ def test_ai_test_scores_candidates(
     assert body["total_articles"] == 2
     scores = {candidate["title"]: candidate["ai_score"] for candidate in body["candidates"]}
     assert scores == {TENIS: 90, FUTBOL: 10}
+    assert body["unscored"] == 0
     assert body["candidates"][0]["title"] == TENIS
     assert body["summary"] is None
+
+
+def test_omitted_headlines_are_asked_again(
+    client: TestClient, provider: FakeProvider, edition: date
+) -> None:
+    configure(client)
+    provider.omit = {FUTBOL: 1}  # Lo omite en la primera llamada.
+
+    body = ai_test(client, summarize=False).json()
+
+    scores = {candidate["title"]: candidate["ai_score"] for candidate in body["candidates"]}
+    assert scores == {TENIS: 90, FUTBOL: 10}
+    assert body["unscored"] == 0
+    assert len(provider.prompts) == 2
+    assert FUTBOL in provider.prompts[1] and TENIS not in provider.prompts[1]
+
+
+def test_headlines_never_scored_are_null_not_zero(
+    client: TestClient, provider: FakeProvider, edition: date
+) -> None:
+    configure(client)
+    provider.omit = {FUTBOL: 2}  # Lo omite también en el reintento.
+
+    body = ai_test(client, summarize=False).json()
+
+    assert body["unscored"] == 1
+    assert body["candidates"][-1]["title"] == FUTBOL
+    assert body["candidates"][-1]["ai_score"] is None
 
 
 def test_ai_test_summarizes_full_articles(

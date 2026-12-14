@@ -8,7 +8,7 @@ import httpx2
 
 from nexora.core.clock import utc_now
 from nexora.core.config import Settings
-from nexora.infrastructure.extraction import extract_article
+from nexora.infrastructure.extraction import EXTRACTOR_VERSION, extract_article
 from nexora.modules.articles.models import Article
 from nexora.modules.contents.models import ArticleContent
 from nexora.modules.contents.repository import ArticleContentRepository
@@ -34,13 +34,21 @@ class ContentService:
         self._now = now
 
     async def fetch(self, edition: date, articles: Sequence[Article]) -> dict[str, ArticleContent]:
-        """Texto completo por id de titular. Cada URL se descarga una sola vez por edición."""
+        """Texto completo por id de titular. Cada URL se descarga una sola vez por edición.
+
+        Lo guardado se reutiliza solo si se extrajo con el selector actual del medio y con la
+        versión actual del extractor; si no, se descarga de nuevo y se reemplaza.
+        """
         stored = {content.url: content for content in self._contents.list_by_edition(edition)}
         selectors = {source.id: source.article_selector for source in self._sources.list_all()}
 
+        reusable: dict[str, ArticleContent] = {}
         missing: dict[str, Article] = {}
         for article in articles:
-            if article.url not in stored:
+            content = stored.get(article.url)
+            if content is not None and self._is_current(content, selectors.get(article.source_id)):
+                reusable[article.url] = content
+            else:
                 missing.setdefault(article.url, article)
 
         semaphore = asyncio.Semaphore(self._settings.scraping_max_concurrency)
@@ -50,13 +58,16 @@ class ContentService:
                 return await self._download(edition, article, selectors.get(article.source_id))
 
         new = await asyncio.gather(*(download(article) for article in missing.values()))
-        self._contents.add_many(list(new))
+        self._contents.replace_many(list(new))
 
-        by_url = stored | {content.url: content for content in new}
+        by_url = reusable | {content.url: content for content in new}
         return {article.id: by_url[article.url] for article in articles}
 
     async def preview(self, source_id: str, url: str) -> ArticlePreview:
-        """Prueba la extracción de una URL con el selector del medio, sin guardar nada."""
+        """Prueba la extracción de una URL con el selector del medio, sin guardar nada.
+
+        Sin el titular del RSS, el recorte por título usa el título de la propia página.
+        """
         source = self._sources.get(source_id)
         selector = source.article_selector
         status_code: int | None = None
@@ -71,6 +82,7 @@ class ContentService:
                 selector=selector,
                 status_code=status_code,
                 method=None,
+                partial=False,
                 chars=0,
                 text="",
                 error=f"No se pudo descargar la página: {exc}",
@@ -83,12 +95,18 @@ class ContentService:
             selector=selector,
             status_code=status_code,
             method=extracted.method if extracted else None,
+            partial=extracted.partial if extracted else False,
             chars=len(extracted.text) if extracted else 0,
             text=extracted.text if extracted else "",
             error=None if extracted else NOT_FOUND,
         )
 
     # ------------------------------------------------------------------ privados
+
+    @staticmethod
+    def _is_current(content: ArticleContent, selector: str | None) -> bool:
+        """Si el texto guardado se obtuvo con el selector y el extractor actuales."""
+        return content.selector == selector and content.extractor_version == EXTRACTOR_VERSION
 
     async def _download(
         self, edition: date, article: Article, selector: str | None
@@ -97,21 +115,27 @@ class ContentService:
             response = await self._client.get(article.url)
             response.raise_for_status()
         except httpx2.HTTPError as exc:
-            return self._fallback(edition, article, f"No se pudo descargar la página: {exc}")
+            return self._fallback(
+                edition, article, selector, f"No se pudo descargar la página: {exc}"
+            )
 
-        extracted = await asyncio.to_thread(extract_article, response.text, selector)
+        extracted = await asyncio.to_thread(extract_article, response.text, selector, article.title)
         if extracted is None:
-            return self._fallback(edition, article, NOT_FOUND)
+            return self._fallback(edition, article, selector, NOT_FOUND)
         return ArticleContent(
             edition=edition,
             url=article.url,
             text=extracted.text,
             method=extracted.method,
-            partial=False,
+            partial=extracted.partial,
+            selector=selector,
+            extractor_version=EXTRACTOR_VERSION,
             fetched_at=self._now(),
         )
 
-    def _fallback(self, edition: date, article: Article, error: str) -> ArticleContent:
+    def _fallback(
+        self, edition: date, article: Article, selector: str | None, error: str
+    ) -> ArticleContent:
         """Sin texto completo: se usa la descripción del RSS, o el título si no hay."""
         return ArticleContent(
             edition=edition,
@@ -119,6 +143,8 @@ class ContentService:
             text=article.description or article.title,
             method="description",
             partial=True,
+            selector=selector,
+            extractor_version=EXTRACTOR_VERSION,
             error=error,
             fetched_at=self._now(),
         )

@@ -48,7 +48,8 @@ class AITestCandidate(BaseModel):
     url: str
     semantic_score: float
     literal_match: bool
-    ai_score: int
+    section_match: bool  # Si es True, el score no baja de section_match_floor.
+    ai_score: int | None  # None: el modelo no lo puntuó ni en el reintento.
 
 
 class AITestSource(BaseModel):
@@ -65,6 +66,7 @@ class AITestResponse(BaseModel):
     edition: date
     total_articles: int
     candidates: list[AITestCandidate]
+    unscored: int  # Candidatos que quedaron sin puntaje.
     scoring_seconds: float | None
     summary: str | None
     summary_sources: list[AITestSource]

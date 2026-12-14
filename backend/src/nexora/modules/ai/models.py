@@ -27,6 +27,9 @@ class AISettings(BaseModel):
     candidates_per_keyword: int = Field(default=15, ge=1, le=50)
     articles_per_summary: int = Field(default=6, ge=1, le=20)
     max_chars_per_article: int = Field(default=1500, ge=200, le=20000)
+    # Si la palabra clave aparece en la sección que asigna el medio (por ejemplo "fútbol" en
+    # "Fútbol internacional"), el score no baja de este valor. 0 desactiva la regla.
+    section_match_floor: int = Field(default=70, ge=0, le=100)
 
     @field_validator("base_url")
     @classmethod

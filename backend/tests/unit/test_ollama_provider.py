@@ -93,3 +93,16 @@ def test_list_models_when_ollama_is_down() -> None:
 
     with pytest.raises(AIError, match="No se pudo consultar Ollama"):
         make_provider(handler).list_models()
+
+
+def test_generate_text_uses_temperature_zero() -> None:
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(json.loads(request.content))
+        return chat_reply("Un resumen.")
+
+    assert make_provider(handler).generate_text("s", "p") == "Un resumen."
+    [payload] = sent
+    assert payload["options"]["temperature"] == 0.0
+    assert "format" not in payload

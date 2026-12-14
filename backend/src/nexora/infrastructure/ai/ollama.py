@@ -11,8 +11,10 @@ from nexora.infrastructure.ai.base import AIError
 DEFAULT_RETRIES = 2
 STATUS_TIMEOUT_SECONDS = 10
 KEEP_ALIVE = "10m"  # Mantiene el modelo cargado entre las llamadas de un procesamiento.
+# Temperatura 0 en ambos: la misma entrada da la misma salida, y los cambios de los
+# prompts se pueden comparar entre ejecuciones.
 JSON_TEMPERATURE = 0.0
-TEXT_TEMPERATURE = 0.2
+TEXT_TEMPERATURE = 0.0
 
 
 def _parse_json(content: str) -> dict[str, Any]:

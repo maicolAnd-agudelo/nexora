@@ -15,6 +15,7 @@ from nexora.modules.ai.prompts import (
     SCORE_SCHEMA,
     SCORING_SYSTEM,
     SUMMARY_SYSTEM,
+    Headline,
     SummaryItem,
     clean_summary,
     parse_scores,
@@ -30,6 +31,12 @@ class Candidate:
     article: Article
     semantic_score: float
     literal_match: bool
+    section_match: bool = False  # La palabra clave aparece en la sección del medio.
+
+
+def in_sections(keyword: str, sections: Sequence[str]) -> bool:
+    """Si la palabra clave aparece en alguna sección del medio (sin tildes ni mayúsculas)."""
+    return any(contains_keyword(keyword, section) for section in sections)
 
 
 def preselect(
@@ -68,6 +75,7 @@ def preselect(
                     article=articles[index],
                     semantic_score=profile.to_score(float(similarities[index])),
                     literal_match=contains_keyword(keyword, texts[index]),
+                    section_match=in_sections(keyword, articles[index].sections),
                 )
                 for index in chosen
             ),
@@ -77,23 +85,60 @@ def preselect(
     return result
 
 
-def score_with_ai(
+def _score_once(
     provider: AIProvider, keyword: str, candidates: Sequence[Candidate]
 ) -> dict[str, int]:
-    """Score de 0 a 100 por id de titular. Los que la IA no puntúe quedan en 0."""
-    if not candidates:
-        return {}
+    """Una llamada a la IA. Solo trae los titulares que el modelo sí puntuó."""
     prompt = scoring_prompt(
         keyword,
-        [(candidate.article.title, candidate.article.description) for candidate in candidates],
+        [
+            Headline(
+                title=candidate.article.title,
+                description=candidate.article.description,
+                sections=candidate.article.sections,
+            )
+            for candidate in candidates
+        ],
     )
     scores = parse_scores(
         provider.generate_json(SCORING_SYSTEM, prompt, SCORE_SCHEMA), len(candidates)
     )
     return {
-        candidate.article.id: scores.get(number, 0)
+        candidate.article.id: scores[number]
         for number, candidate in enumerate(candidates, start=1)
+        if number in scores
     }
+
+
+def score_with_ai(
+    provider: AIProvider,
+    keyword: str,
+    candidates: Sequence[Candidate],
+    section_floor: int = 0,
+) -> dict[str, int | None]:
+    """Score de 0 a 100 por id de titular.
+
+    Los modelos pequeños a veces omiten ids en la respuesta: esos se vuelven a pedir en una
+    segunda llamada, solo con ellos. Si siguen sin puntaje quedan en None, que es distinto
+    de 0 ("no trata del tema"): no entran al correo y se ven en /ai/test.
+
+    Con `section_floor` > 0, los titulares cuya sección contiene la palabra clave reciben
+    al menos ese score: el medio ya los clasificó en ese tema, opine lo que opine el modelo.
+    """
+    if not candidates:
+        return {}
+    scores = _score_once(provider, keyword, candidates)
+    missing = [candidate for candidate in candidates if candidate.article.id not in scores]
+    if missing:
+        scores |= _score_once(provider, keyword, missing)
+
+    result: dict[str, int | None] = {}
+    for candidate in candidates:
+        score = scores.get(candidate.article.id)
+        if section_floor and candidate.section_match:
+            score = max(score or 0, section_floor)
+        result[candidate.article.id] = score
+    return result
 
 
 def summarize(
