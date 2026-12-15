@@ -11,9 +11,11 @@ from nexora import __version__
 from nexora.core.config import get_settings
 from nexora.core.error_handlers import register_error_handlers
 from nexora.infrastructure.persistence import get_storage
+from nexora.modules.ai.router import router as ai_router
 from nexora.modules.articles.router import router as articles_router
 from nexora.modules.auth.dependencies import require_admin
 from nexora.modules.auth.router import router as auth_router
+from nexora.modules.contents.router import router as contents_router
 from nexora.modules.deliveries.router import router as deliveries_router
 from nexora.modules.matching.router import router as matching_router
 from nexora.modules.processing.router import router as processing_router
@@ -27,9 +29,11 @@ from nexora.modules.users.router import router as users_router
 PROTECTED_ROUTERS = (
     users_router,
     sources_router,
+    contents_router,
     scraping_router,
     articles_router,
     matching_router,
+    ai_router,
     deliveries_router,
     processing_router,
 )
