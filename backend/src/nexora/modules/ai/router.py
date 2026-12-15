@@ -1,13 +1,21 @@
-"""Endpoints de IA: configuración, estado del proveedor y prueba con datos reales."""
+"""Endpoints de IA: configuración, estado, prueba con datos reales y cálculo manual."""
 
 import asyncio
+from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from nexora.infrastructure.ai import AIError
-from nexora.modules.ai.dependencies import AIServiceDep
+from nexora.modules.ai.dependencies import AIMatchingServiceDep, AIServiceDep
 from nexora.modules.ai.models import AIConfig
-from nexora.modules.ai.schemas import AIConfigUpdate, AIStatus, AITestRequest, AITestResponse
+from nexora.modules.ai.schemas import (
+    AIConfigUpdate,
+    AIRunResponse,
+    AIStatus,
+    AITestRequest,
+    AITestResponse,
+)
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -39,3 +47,20 @@ async def ai_test(request: AITestRequest, service: AIServiceDep) -> AITestRespon
         return await service.test(request)
     except AIError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+
+@router.post("/run", response_model=AIRunResponse, summary="Calcular coincidencias del modo IA")
+async def run_ai(
+    service: AIMatchingServiceDep,
+    edition: Annotated[date | None, Query(description="Por defecto, la edición en curso.")] = None,
+) -> AIRunResponse:
+    """Score con IA, coincidencias y resúmenes de los usuarios en modo IA, como POST
+    /matching/run para el modo semántico. Guarda el resultado; no recolecta, no envía
+    correos ni limpia.
+
+    Si la IA falla se usa el respaldo semántico y el motivo queda en `error` (respuesta
+    200). Si hay otro cálculo en curso responde 409.
+    """
+    result = await service.run(edition)
+    assert result.edition is not None
+    return AIRunResponse(edition=result.edition, error=result.error, **result.summary())

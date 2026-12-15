@@ -18,13 +18,15 @@ class ProcessingStatus(StrEnum):
     RUNNING = "running"
     RETRYING = "retrying"  # Algunos correos fallaron: hay reintentos pendientes.
     COMPLETED = "completed"
-    COMPLETED_WITH_ERRORS = "completed_with_errors"  # Se agotaron los reintentos.
+    # Se agotaron los reintentos de correo, o el modo IA tuvo que usar el respaldo.
+    COMPLETED_WITH_ERRORS = "completed_with_errors"
     FAILED = "failed"  # Un paso falló: no se envió o no se limpió; los datos se conservan.
 
 
 class StepName(StrEnum):
     COLLECTION = "collection"
     MATCHING = "matching"
+    AI = "ai"
     DELIVERY = "delivery"
     CLEANUP = "cleanup"
 
@@ -33,7 +35,8 @@ class StepStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
     SUCCESS = "success"
-    PARTIAL = "partial"  # Correo: algunos envíos fallaron.
+    # Correo: algunos envíos fallaron. IA: se usó el respaldo semántico o faltan resúmenes.
+    PARTIAL = "partial"
     FAILED = "failed"
     SKIPPED = "skipped"
 
@@ -67,4 +70,13 @@ class ProcessingRun(BaseModel):
     error: str | None = None
 
     def step(self, name: StepName) -> ProcessingStep:
-        return next(step for step in self.steps if step.name == name)
+        """El paso indicado. Los registros anteriores al paso IA lo reciben al pedirlo."""
+        found = self.find_step(name)
+        if found is None:
+            found = ProcessingStep(name=name, status=StepStatus.SKIPPED)
+            self.steps.append(found)
+            self.steps.sort(key=lambda step: list(StepName).index(step.name))
+        return found
+
+    def find_step(self, name: StepName) -> ProcessingStep | None:
+        return next((step for step in self.steps if step.name == name), None)

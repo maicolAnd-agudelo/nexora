@@ -186,13 +186,15 @@ def test_failed_delivery_is_recorded_and_retried(
     assert retry["sent"] == 1
 
 
-def test_ai_mode_is_skipped(client: TestClient, edition: date, outbox: FakeEmailSender) -> None:
+def test_ai_mode_users_receive_the_email(
+    client: TestClient, edition: date, outbox: FakeEmailSender
+) -> None:
     create_subscriber(client, "ana@example.com", ["tenis"], mode="ai")
 
     result = send(client)
 
-    assert result["skipped"] == 1
-    assert outbox.sent == []
+    assert result["sent"] == 1
+    assert result["skipped"] == 0
 
 
 def test_list_deliveries_returns_records(

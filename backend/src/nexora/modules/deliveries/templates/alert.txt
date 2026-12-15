@@ -1,0 +1,22 @@
+NEXORA · {{ alert.headline }}
+Edición del {{ alert.edition_label }}
+
+{{ alert.explanation }}
+{% if alert.error %}
+
+{{ alert.error }}
+{% endif %}
+
+Pasos:
+{% for step in alert.steps %}
+- {{ step.label }}: {{ step.status }}
+{% if step.error %}
+  {{ step.error }}
+{% endif %}
+{% endfor %}
+
+
+--
+Procesamiento {{ alert.run_id }} · {{ alert.trigger }}.
+Recibes este aviso porque eres administrador de Nexora.
+El detalle completo está en GET /processing/runs.

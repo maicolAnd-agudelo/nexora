@@ -7,6 +7,14 @@ Hola {{ digest.user_name }},
 
 
 == {{ section.keyword }} ({{ "nombre exacto" if section.keyword_type == "exact" else "tema" }}) ==
+{% if section.summary %}
+
+{{ section.summary }}
+({{ section.summary_note }})
+{% elif section.summary_note %}
+
+({{ section.summary_note }})
+{% endif %}
 {% for item in section.items %}
 
 - {{ item.title }}
