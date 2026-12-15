@@ -6,7 +6,8 @@ from fastapi import Depends
 
 from nexora.core.config import Settings, get_settings
 from nexora.infrastructure.persistence import BaseStorage, get_storage
-from nexora.modules.deliveries.dependencies import DeliveryServiceDep
+from nexora.modules.ai.dependencies import AIMatchingServiceDep
+from nexora.modules.deliveries.dependencies import AdminAlertServiceDep, DeliveryServiceDep
 from nexora.modules.matching.dependencies import MatchingServiceDep
 from nexora.modules.processing.factory import create_processing_service
 from nexora.modules.processing.service import ProcessingService
@@ -18,9 +19,13 @@ def get_processing_service(
     settings: Annotated[Settings, Depends(get_settings)],
     collection: CollectionServiceDep,
     matching: MatchingServiceDep,
+    ai: AIMatchingServiceDep,
     deliveries: DeliveryServiceDep,
+    alerts: AdminAlertServiceDep,
 ) -> ProcessingService:
-    return create_processing_service(storage, settings, collection, matching, deliveries)
+    return create_processing_service(
+        storage, settings, collection, matching, ai, deliveries, alerts
+    )
 
 
 ProcessingServiceDep = Annotated[ProcessingService, Depends(get_processing_service)]

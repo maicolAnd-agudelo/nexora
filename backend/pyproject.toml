@@ -12,6 +12,7 @@ dependencies = [
     "apscheduler>=3.11,<4",
     "argon2-cffi>=25.1.0",
     "certifi>=2026.11.20",
+    "cssselect>=1.6.0",
     "fastapi>=0.165.1",
     "fastembed>=0.9.1",
     "feedparser>=6.0.14",
@@ -23,6 +24,7 @@ dependencies = [
     "pydantic[email]>=2.14.4",
     "pyjwt>=2.15.1",
     "python-multipart>=0.0.34",
+    "trafilatura>=2.4.0",
     "tzdata>=2026.6",
     "uvicorn[standard]>=0.55.0",
 ]
@@ -44,6 +46,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+filterwarnings = ["ignore::urllib3.exceptions.DependencyWarning"]
 
 [tool.ruff]
 line-length = 100

@@ -1,6 +1,6 @@
 # Nexora
 
-> Tus noticias del día, filtradas por lo que te importa y entregadas en tu correo. Autoalojable, multiusuario y sin APIs de pago.
+> Tus noticias del día, filtradas por lo que te importa, resumidas con IA local y entregadas en tu correo. Autoalojable, multiusuario y sin APIs de pago.
 
 ![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -10,6 +10,7 @@
 **Nexora Community Edition** recopila durante el día los titulares de los medios que configures, los compara con las palabras clave de cada usuario y, a las 7 de la noche, le envía a cada uno un correo con las noticias que le interesan.
 
 - **Sin APIs de pago:** los titulares se leen de los feeds RSS de cada medio y la comparación por significado usa un modelo de embeddings que corre en tu propio servidor.
+- **Modo IA local:** con [Ollama](https://ollama.com), un modelo de lenguaje en tu red califica los titulares y escribe un resumen de las noticias de cada tema. Si la IA falla, el correo sale igual con el modo semántico y los administradores reciben una alerta.
 - **Multiusuario:** cada suscriptor tiene sus temas, sus nombres exactos (equipos, personas, empresas) y su nivel de exigencia.
 - **Autoalojable:** un `docker compose up` y queda funcionando, con tus datos en tu servidor.
 - **Automático:** recolecta varias veces al día, procesa a la hora de cierre, reintenta los correos que fallan y se recupera si el servidor estuvo apagado.
@@ -19,18 +20,20 @@ flowchart LR
     A[Medios<br/>RSS] -->|1, 7 y 13 h| B[Recolección]
     B --> C[(Edición<br/>del día)]
     C -->|19:00| D[Comparación con<br/>cada suscriptor]
+    D --> F[Resúmenes con IA<br/>modo IA]
     D --> E[Correo diario]
+    F --> E
 ```
 
 ---
 
 ## Estructura del repositorio
 
-| Carpeta                         | Contenido                                    | Estado        |
-| ------------------------------- | -------------------------------------------- | ------------- |
-| [`backend/`](backend/README.md) | API (FastAPI) y worker de tareas programadas | Funcional     |
-| `frontend/`                     | Panel de administración (Next.js)            | En desarrollo |
-| `docker-compose.yml`            | Levanta todo el sistema                      | API y worker  |
+| Carpeta | Contenido | Estado |
+|---|---|---|
+| [`backend/`](backend/README.md) | API (FastAPI) y worker de tareas programadas | Funcional |
+| `frontend/` | Panel de administración (Next.js) | En desarrollo |
+| `docker-compose.yml` | Levanta todo el sistema | API y worker |
 
 La documentación técnica completa, con la arquitectura, la configuración, la API y las decisiones de diseño, está en el [README del backend](backend/README.md).
 
@@ -56,7 +59,11 @@ docker compose up -d --build
 
 Inicia sesión en `/docs` con el botón **Authorize**, usando el correo y la contraseña del administrador inicial que pusiste en el `.env`.
 
+Para el modo IA, configura tu servidor de Ollama con `PUT /ai/config` (ver el [README del backend](backend/README.md#modo-ia)).
+
 > **Importante:** para exponer Nexora a internet, ponlo detrás de un proxy inverso con HTTPS (Caddy, Nginx o Traefik).
+
+Cada administrador es responsable de cumplir los términos de uso de los medios que configure: ver [Uso responsable](backend/README.md#uso-responsable).
 
 ---
 
@@ -69,8 +76,10 @@ Inicia sesión en `/docs` con el botón **Authorize**, usando el correo y la con
 - [x] Procesamiento automático con worker, reintentos y recuperación
 - [x] Docker y Docker Compose
 - [x] Autenticación de administradores con JWT
-- [ ] Modo IA (Ollama, OpenAI o Claude) con resúmenes de la noticia completa
+- [x] Modo IA con Ollama: score con IA, noticia completa y resúmenes
+- [x] Alertas por correo a los administradores
 - [ ] Panel de administración web
+- [ ] Otros proveedores de IA (OpenAI, Claude)
 - [ ] Fuentes sin RSS (Playwright)
 
 ---

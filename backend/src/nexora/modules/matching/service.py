@@ -20,6 +20,15 @@ from nexora.modules.articles.models import Article
 from nexora.modules.articles.repository import ArticleRepository
 from nexora.modules.matching.models import KeywordScore, Match
 from nexora.modules.matching.repository import MatchingRepository
+from nexora.modules.matching.rules import (
+    LITERAL_MODEL,
+    ScoreKey,
+    matches_for,
+    score_exacts,
+    subscribed_users,
+    unique_exacts,
+    unique_topics,
+)
 from nexora.modules.matching.schemas import (
     KeywordTestItem,
     KeywordTestRequest,
@@ -29,14 +38,12 @@ from nexora.modules.matching.schemas import (
     SimilarityStats,
     UserMatchSummary,
 )
-from nexora.modules.matching.text import article_text, contains_keyword, normalize_text
-from nexora.modules.users.models import User
+from nexora.modules.matching.text import article_text, contains_keyword
 from nexora.modules.users.repository import UserRepository
 
-LITERAL_MODEL = "literal"
-MATCHING_BUSY = "Ya hay un cálculo de coincidencias en curso."
+__all__ = ["LITERAL_MODEL", "MATCHING_BUSY", "MatchingService"]
 
-type ScoreKey = tuple[KeywordType, str]
+MATCHING_BUSY = "Ya hay un cálculo de coincidencias en curso."
 
 
 def _round(value: float) -> float:
@@ -146,9 +153,9 @@ class MatchingService:
         model_name = self._settings.embeddings_model
         now = self._now()
 
-        users = self._subscribed_users(mode)
-        topics, min_thresholds = self._unique_topics(users)
-        exacts = self._unique_exacts(users)
+        users = subscribed_users(self._users.list_all(), mode)
+        topics, min_thresholds = unique_topics(users)
+        exacts = unique_exacts(users)
         articles = self._articles.list_by_edition(edition)
         texts = [article_text(article.title, article.description) for article in articles]
 
@@ -158,12 +165,12 @@ class MatchingService:
                 topics, min_thresholds, articles, texts, edition, mode, model_name, now
             )
         )
-        scores.update(self._score_exacts(exacts, articles, texts, edition, mode, now))
+        scores.update(score_exacts(exacts, articles, texts, edition, mode, now))
 
         matches: list[Match] = []
         summaries: list[UserMatchSummary] = []
         for user in users:
-            user_matches, without_news = self._matches_for(user, scores, edition, mode, now)
+            user_matches, without_news = matches_for(user, scores, edition, mode, now)
             matches.extend(user_matches)
             summaries.append(
                 UserMatchSummary(
@@ -236,83 +243,6 @@ class MatchingService:
                 )
         return result
 
-    @staticmethod
-    def _score_exacts(
-        exacts: dict[str, str],
-        articles: list[Article],
-        texts: list[str],
-        edition: date,
-        mode: SubscriptionMode,
-        now: datetime,
-    ) -> dict[ScoreKey, list[KeywordScore]]:
-        """Nombres exactos: solo coincidencia literal, sin modelo."""
-        result: dict[ScoreKey, list[KeywordScore]] = {}
-        for key, keyword in exacts.items():
-            result[(KeywordType.EXACT, key)] = [
-                KeywordScore(
-                    edition=edition,
-                    mode=mode,
-                    keyword_type=KeywordType.EXACT,
-                    keyword=key,
-                    article_id=article.id,
-                    model=LITERAL_MODEL,
-                    similarity=None,
-                    semantic_score=None,
-                    literal_match=True,
-                    score=100.0,
-                    computed_at=now,
-                )
-                for article, text in zip(articles, texts, strict=True)
-                if contains_keyword(keyword, text)
-            ]
-        return result
-
-    @staticmethod
-    def _matches_for(
-        user: User,
-        scores: dict[ScoreKey, list[KeywordScore]],
-        edition: date,
-        mode: SubscriptionMode,
-        now: datetime,
-    ) -> tuple[list[Match], list[str]]:
-        """Coincidencias de un usuario y sus palabras clave sin noticias."""
-        subscription = user.subscription
-        assert subscription is not None
-
-        matches: list[Match] = []
-        without_news: list[str] = []
-        groups = (
-            (KeywordType.TOPIC, subscription.keywords),
-            (KeywordType.EXACT, subscription.exact_keywords),
-        )
-        for keyword_type, keywords in groups:
-            for keyword in keywords:
-                candidates = scores[(keyword_type, normalize_text(keyword))]
-                # A los nombres exactos no les aplica el umbral: aparecen o no aparecen.
-                found = (
-                    candidates
-                    if keyword_type == KeywordType.EXACT
-                    else [score for score in candidates if score.score >= subscription.threshold]
-                )
-                if not found:
-                    without_news.append(keyword)
-                matches.extend(
-                    Match(
-                        edition=edition,
-                        mode=mode,
-                        user_id=user.id,
-                        keyword_type=keyword_type,
-                        keyword=keyword,
-                        article_id=score.article_id,
-                        score=score.score,
-                        literal_match=score.literal_match,
-                        semantic_score=score.semantic_score,
-                        created_at=now,
-                    )
-                    for score in found
-                )
-        return matches, without_news
-
     # ------------------------------------------------------------------ consulta
 
     def list_matches(
@@ -340,35 +270,3 @@ class MatchingService:
             details,
             key=lambda detail: (detail.user_id, detail.keyword.casefold(), -detail.score),
         )
-
-    # ------------------------------------------------------------------ privados
-
-    def _subscribed_users(self, mode: SubscriptionMode) -> list[User]:
-        return [
-            user
-            for user in self._users.list_all()
-            if user.enabled and user.subscription is not None and user.subscription.mode == mode
-        ]
-
-    @staticmethod
-    def _unique_topics(users: list[User]) -> tuple[dict[str, str], dict[str, int]]:
-        """Temas normalizados → texto representativo, y el umbral más bajo de cada uno."""
-        topics: dict[str, str] = {}
-        min_thresholds: dict[str, int] = {}
-        for user in users:
-            assert user.subscription is not None
-            for keyword in user.subscription.keywords:
-                key = normalize_text(keyword)
-                topics.setdefault(key, keyword)
-                min_thresholds[key] = min(min_thresholds.get(key, 100), user.subscription.threshold)
-        return topics, min_thresholds
-
-    @staticmethod
-    def _unique_exacts(users: list[User]) -> dict[str, str]:
-        """Nombres exactos normalizados → texto representativo."""
-        exacts: dict[str, str] = {}
-        for user in users:
-            assert user.subscription is not None
-            for keyword in user.subscription.exact_keywords:
-                exacts.setdefault(normalize_text(keyword), keyword)
-        return exacts

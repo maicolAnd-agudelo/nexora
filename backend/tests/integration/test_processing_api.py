@@ -166,6 +166,7 @@ def test_failed_step_stops_the_pipeline_and_keeps_the_data(
     assert statuses(run) == {
         "collection": "success",
         "matching": "failed",
+        "ai": "skipped",
         "delivery": "skipped",
         "cleanup": "skipped",
     }
