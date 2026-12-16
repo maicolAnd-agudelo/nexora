@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 
-type Option<T extends string> = { value: T; label: string; description: string };
+type Option<T extends string> = { value: T; label: string; description: string; disabled?: boolean };
 
 type ChoiceCardsProps<T extends string> = {
   name: string;
@@ -32,6 +32,7 @@ export function ChoiceCards<T extends string>({
             className={cn(
               "flex cursor-pointer gap-3 rounded-lg border border-input bg-card p-3.5 transition-colors hover:bg-muted/60",
               value === option.value && "border-primary bg-accent/60 ring-1 ring-primary",
+              option.disabled && "cursor-not-allowed opacity-60 hover:bg-card",
             )}
           >
             <input
@@ -39,6 +40,7 @@ export function ChoiceCards<T extends string>({
               name={name}
               value={option.value}
               checked={value === option.value}
+              disabled={option.disabled}
               onChange={() => onChange(option.value)}
               className="mt-0.5 size-4 accent-primary"
             />
