@@ -72,8 +72,8 @@ def add_source(storage: BaseStorage, article_selector: str | None) -> str:
     return source.id
 
 
-def preview(client: TestClient, source_id: str, url: str) -> dict[str, Any]:
-    response = client.post(f"/sources/{source_id}/article-preview", json={"url": url})
+def preview(client: TestClient, source_id: str, url: str, **extra: Any) -> dict[str, Any]:
+    response = client.post(f"/sources/{source_id}/article-preview", json={"url": url, **extra})
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -86,6 +86,8 @@ def test_preview_uses_the_source_selector(
     result = preview(client, source_id, NEWS_URL)
 
     assert result["method"] == "selector"
+    assert result["selector"] == ".nota .parrafo"
+    assert result["saved_selector"] == ".nota .parrafo"
     assert result["status_code"] == 200
     assert result["text"].startswith("La final masculina")
     assert "Lea también" not in result["text"]
@@ -131,3 +133,43 @@ def test_preview_reports_download_errors(
 def test_preview_unknown_source_returns_404(client: TestClient, pages: None) -> None:
     response = client.post("/sources/no-existe/article-preview", json={"url": NEWS_URL})
     assert response.status_code == 404
+
+
+def test_preview_with_an_unsaved_selector_keeps_the_source(
+    client: TestClient, storage: BaseStorage, pages: None
+) -> None:
+    source_id = add_source(storage, ".no-existe")
+
+    result = preview(client, source_id, NEWS_URL, selector="  .nota .parrafo  ")
+
+    assert result["method"] == "selector"
+    assert result["selector"] == ".nota .parrafo"
+    assert result["saved_selector"] == ".no-existe"
+    assert "Lea también" not in result["text"]
+    source = client.get(f"/sources/{source_id}").json()
+    assert source["article_selector"] == ".no-existe"
+
+
+def test_preview_with_null_selector_ignores_the_saved_one(
+    client: TestClient, storage: BaseStorage, pages: None
+) -> None:
+    source_id = add_source(storage, ".nota .parrafo")
+
+    result = preview(client, source_id, NEWS_URL, selector=None)
+
+    assert result["method"] == "trafilatura"
+    assert result["selector"] is None
+    assert result["saved_selector"] == ".nota .parrafo"
+
+
+@pytest.mark.parametrize("selector", ["div[", "", "   "])
+def test_preview_rejects_invalid_selectors(
+    client: TestClient, storage: BaseStorage, pages: None, selector: str
+) -> None:
+    source_id = add_source(storage, None)
+
+    response = client.post(
+        f"/sources/{source_id}/article-preview", json={"url": NEWS_URL, "selector": selector}
+    )
+
+    assert response.status_code == 422

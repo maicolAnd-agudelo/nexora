@@ -24,8 +24,9 @@ type Action = Callable[[ProcessingService], Awaitable[bool]]
 
 async def _with_service(action: Action) -> bool:
     settings = get_settings()
+    # El mismo cliente lee los feeds y descarga las noticias completas del modo IA.
     async with create_http_client(settings) as client:
-        service = build_processing_service(get_storage(), settings, RssReader(client))
+        service = build_processing_service(get_storage(), settings, RssReader(client), client)
         return await action(service)
 
 

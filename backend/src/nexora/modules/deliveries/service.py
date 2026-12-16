@@ -6,10 +6,11 @@ from datetime import date, datetime
 from nexora.core.clock import utc_now
 from nexora.core.config import Settings
 from nexora.core.editions import current_edition
-from nexora.core.enums import SubscriptionMode
 from nexora.core.exceptions import NotFoundError, ValidationFailedError
 from nexora.core.locks import TaskName, task_lock
 from nexora.infrastructure.email import EmailSender, EmailSendError, OutgoingEmail
+from nexora.modules.ai.models import KeywordSummary
+from nexora.modules.ai.repository import SummaryRepository
 from nexora.modules.articles.models import Article
 from nexora.modules.articles.repository import ArticleRepository
 from nexora.modules.deliveries.digest import Digest, build_digest
@@ -27,7 +28,6 @@ from nexora.modules.users.models import User
 from nexora.modules.users.repository import UserRepository
 
 TEST_PREFIX = "[Prueba] "
-AI_NOT_AVAILABLE = "El modo IA aún no está disponible."
 DELIVERY_BUSY = "Ya hay un envío de correos en curso."
 
 
@@ -40,6 +40,7 @@ class DeliveryService:
         users: UserRepository,
         matching: MatchingRepository,
         deliveries: DeliveryRepository,
+        summaries: SummaryRepository,
         settings: Settings,
         sender: EmailSender,
         now: Callable[[], datetime] = utc_now,
@@ -48,6 +49,7 @@ class DeliveryService:
         self._users = users
         self._matching = matching
         self._deliveries = deliveries
+        self._summaries = summaries
         self._settings = settings
         self._sender = sender
         self._now = now
@@ -105,6 +107,7 @@ class DeliveryService:
             if delivery.status == DeliveryStatus.SENT
         }
         articles = {article.id: article for article in self._articles.list_by_edition(target)}
+        summaries = self._summaries_of(target)
         would_send = skipped = already_sent = 0
 
         for user in self._users.list_all():
@@ -112,10 +115,8 @@ class DeliveryService:
                 continue
             if user.id in sent_before:
                 already_sent += 1
-            elif user.subscription.mode == SubscriptionMode.AI:
-                skipped += 1
             else:
-                render_digest(self._digest_for(user, target, articles))
+                render_digest(self._digest_for(user, target, articles, summaries))
                 would_send += 1
 
         return DeliveryPlan(
@@ -138,6 +139,7 @@ class DeliveryService:
             delivery.user_id: delivery for delivery in self._deliveries.list_by_edition(edition)
         }
         articles = {article.id: article for article in self._articles.list_by_edition(edition)}
+        summaries = self._summaries_of(edition)
         counts = dict.fromkeys(DeliveryStatus, 0)
         already_sent = 0
         deliveries: list[Delivery] = []
@@ -150,7 +152,7 @@ class DeliveryService:
                 already_sent += 1
                 deliveries.append(existing)
                 continue
-            delivery = self._deliver(user, edition, articles)
+            delivery = self._deliver(user, edition, articles, summaries)
             counts[delivery.status] += 1
             deliveries.append(delivery)
 
@@ -167,21 +169,16 @@ class DeliveryService:
             deliveries=sorted(deliveries, key=lambda delivery: delivery.email),
         )
 
-    def _deliver(self, user: User, edition: date, articles: dict[str, Article]) -> Delivery:
+    def _deliver(
+        self,
+        user: User,
+        edition: date,
+        articles: dict[str, Article],
+        summaries: dict[str, KeywordSummary],
+    ) -> Delivery:
         assert user.subscription is not None
         now = self._now()
-
-        if user.subscription.mode == SubscriptionMode.AI:
-            return Delivery(
-                edition=edition,
-                user_id=user.id,
-                email=user.email,
-                status=DeliveryStatus.SKIPPED,
-                detail=AI_NOT_AVAILABLE,
-                created_at=now,
-            )
-
-        digest = self._digest_for(user, edition, articles)
+        digest = self._digest_for(user, edition, articles, summaries)
         rendered = render_digest(digest)
         try:
             self._sender.send(
@@ -215,12 +212,21 @@ class DeliveryService:
     def _edition(self) -> date:
         return current_edition(self._settings, self._now())
 
+    def _summaries_of(self, edition: date) -> dict[str, KeywordSummary]:
+        return {summary.id: summary for summary in self._summaries.list_by_edition(edition)}
+
     def _digest_for(
-        self, user: User, edition: date, articles: dict[str, Article] | None = None
+        self,
+        user: User,
+        edition: date,
+        articles: dict[str, Article] | None = None,
+        summaries: dict[str, KeywordSummary] | None = None,
     ) -> Digest:
         assert user.subscription is not None
         if articles is None:
             articles = {article.id: article for article in self._articles.list_by_edition(edition)}
+        if summaries is None:
+            summaries = self._summaries_of(edition)
         matches = [
             match
             for match in self._matching.list_matches(edition, user.id)
@@ -233,6 +239,7 @@ class DeliveryService:
             articles,
             self._settings.timezone,
             self._settings.email_max_items_per_keyword,
+            summaries,
         )
 
     def _get_subscriber(self, user_id: str) -> User:

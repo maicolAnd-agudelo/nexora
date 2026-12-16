@@ -1,4 +1,4 @@
-"""Procesamiento de una edición: recolección final, matching, correo y limpieza."""
+"""Procesamiento de una edición: recolección final, matching, IA, correo y limpieza."""
 
 import asyncio
 import logging
@@ -9,7 +9,11 @@ from nexora.core.clock import utc_now
 from nexora.core.config import Settings
 from nexora.core.editions import current_edition
 from nexora.core.locks import TaskName, task_lock
+from nexora.modules.ai.matching import AIMatchingService
+from nexora.modules.ai.repository import SummaryRepository
 from nexora.modules.articles.repository import ArticleRepository
+from nexora.modules.contents.repository import ArticleContentRepository
+from nexora.modules.deliveries.alerts import AdminAlertService
 from nexora.modules.deliveries.repository import DeliveryRepository
 from nexora.modules.deliveries.service import DeliveryService
 from nexora.modules.matching.repository import MatchingRepository
@@ -36,6 +40,7 @@ log = logging.getLogger(__name__)
 type StepAction = Callable[[], Awaitable[dict[str, int]]]
 
 FINISHED = frozenset({ProcessingStatus.COMPLETED, ProcessingStatus.COMPLETED_WITH_ERRORS})
+ALERT_STATUSES = frozenset({ProcessingStatus.FAILED, ProcessingStatus.COMPLETED_WITH_ERRORS})
 PROCESSING_BUSY = "Ya hay un procesamiento en curso."
 CLEANUP_BUSY = "Hay una recolección o un cálculo en curso y la limpieza no pudo esperar más."
 CLEANUP_WAIT_SECONDS = 300
@@ -60,20 +65,28 @@ class ProcessingService:
         self,
         collection: CollectionService,
         matching: MatchingService,
+        ai: AIMatchingService,
         deliveries: DeliveryService,
+        alerts: AdminAlertService,
         runs: ProcessingRunRepository,
         articles: ArticleRepository,
         matching_results: MatchingRepository,
+        contents: ArticleContentRepository,
+        summaries: SummaryRepository,
         delivery_records: DeliveryRepository,
         settings: Settings,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         self._collection = collection
         self._matching = matching
+        self._ai = ai
         self._deliveries = deliveries
+        self._alerts = alerts
         self._runs = runs
         self._articles = articles
         self._matching_results = matching_results
+        self._contents = contents
+        self._summaries = summaries
         self._delivery_records = delivery_records
         self._settings = settings
         self._now = now
@@ -139,6 +152,7 @@ class ProcessingService:
             try:
                 await self._run_step(run, StepName.COLLECTION, lambda: self._collect(edition))
                 await self._run_step(run, StepName.MATCHING, lambda: self._match(edition))
+                await self._run_ai_step(run, edition)
                 if dry_run:
                     await self._run_step(run, StepName.DELIVERY, lambda: self._plan(edition))
                     await self._finish(run, with_errors=False)
@@ -150,6 +164,7 @@ class ProcessingService:
                     await self._after_delivery(run, delivery["failed"])
             except StepFailedError as exc:
                 self._fail(run, str(exc))
+            await self._alert(run)
             return run
 
     # ---------------------------------------------------------------- reintentos
@@ -196,6 +211,7 @@ class ProcessingService:
             await self._after_delivery(run, failed)
         except StepFailedError as exc:
             self._fail(run, str(exc))
+        await self._alert(run)
 
     # ------------------------------------------------------------------- pasos
 
@@ -219,6 +235,22 @@ class ProcessingService:
         step.finished_at = self._now()
         self._runs.update(run)
         return summary
+
+    async def _run_ai_step(self, run: ProcessingRun, edition: date) -> None:
+        """Modo IA. Si tuvo que usar el respaldo, el paso queda parcial con el motivo."""
+        errors: list[str] = []
+
+        async def action() -> dict[str, int]:
+            result = await self._ai.run(edition)
+            errors.extend(result.errors)
+            return result.summary()
+
+        await self._run_step(run, StepName.AI, action)
+        if errors:
+            step = run.step(StepName.AI)
+            step.status, step.error = StepStatus.PARTIAL, " ".join(errors)
+            self._runs.update(run)
+            log.warning("Edición %s: modo IA con respaldo. %s", run.edition, step.error)
 
     async def _collect(self, edition: date) -> dict[str, int]:
         scraping = await self._collection.collect(edition)
@@ -275,6 +307,9 @@ class ProcessingService:
         )
 
     async def _finish(self, run: ProcessingRun, with_errors: bool) -> None:
+        ai_step = run.find_step(StepName.AI)
+        if ai_step is not None and ai_step.status == StepStatus.PARTIAL:
+            with_errors = True
         if run.dry_run:
             run.step(StepName.CLEANUP).status = StepStatus.SKIPPED
         else:
@@ -300,7 +335,26 @@ class ProcessingService:
         ):
             articles = self._articles.delete_edition(edition)
             scores, matches = self._matching_results.delete_edition(edition)
-        return {"articles": articles, "keyword_scores": scores, "matches": matches}
+            contents = self._contents.delete_edition(edition)
+            summaries = self._summaries.delete_edition(edition)
+        return {
+            "articles": articles,
+            "keyword_scores": scores,
+            "matches": matches,
+            "article_contents": contents,
+            "summaries": summaries,
+        }
+
+    # ------------------------------------------------------------------- alertas
+
+    async def _alert(self, run: ProcessingRun) -> None:
+        """Avisa a los administradores si un procesamiento real terminó mal.
+
+        Nunca falla: un error al avisar queda en el log y no cambia el resultado.
+        """
+        if run.dry_run or run.status not in ALERT_STATUSES:
+            return
+        await asyncio.to_thread(self._alerts.notify, run)
 
     # ------------------------------------------------------------------ estados
 

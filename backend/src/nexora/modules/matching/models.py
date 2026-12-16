@@ -18,7 +18,7 @@ class KeywordScore(BaseModel):
     keyword: str  # Normalizada: minúsculas y sin tildes.
     article_id: str
     model: str  # "literal" para las palabras exactas.
-    similarity: float | None  # None en las palabras exactas: no usan el modelo.
+    similarity: float | None  # None en las palabras exactas y en el modo IA.
     semantic_score: float | None
     literal_match: bool
     score: float
@@ -38,4 +38,6 @@ class Match(BaseModel):
     score: float
     literal_match: bool = False
     semantic_score: float | None = None
+    # Modo IA: el resumen de la sección (KeywordSummary). None si no hubo resumen.
+    summary_id: str | None = None
     created_at: datetime

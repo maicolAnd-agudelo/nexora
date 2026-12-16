@@ -10,6 +10,9 @@ from nexora.infrastructure.ai.base import AIError
 
 DEFAULT_RETRIES = 2
 STATUS_TIMEOUT_SECONDS = 10
+# Conectar es inmediato si el servidor existe: esperar más solo retrasa el respaldo.
+# Generar sí puede tardar, y para eso está timeout_seconds de la configuración.
+CONNECT_TIMEOUT_SECONDS = 10
 KEEP_ALIVE = "10m"  # Mantiene el modelo cargado entre las llamadas de un procesamiento.
 # Temperatura 0 en ambos: la misma entrada da la misma salida, y los cambios de los
 # prompts se pueden comparar entre ejecuciones.
@@ -44,8 +47,11 @@ class OllamaProvider:
         self.model = model
         self._context_tokens = context_tokens
         self._retries = retries
+        self._base_url = base_url.rstrip("/")
         self._client = httpx2.Client(
-            base_url=base_url.rstrip("/"), timeout=timeout_seconds, transport=transport
+            base_url=self._base_url,
+            timeout=httpx2.Timeout(timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS),
+            transport=transport,
         )
 
     def close(self) -> None:
@@ -92,6 +98,9 @@ class OllamaProvider:
                 response = self._client.post("/api/chat", json=payload)
                 response.raise_for_status()
                 return parse(response.json()["message"]["content"])
+            except (httpx2.ConnectError, httpx2.ConnectTimeout) as exc:
+                # Sin conexión no tiene sentido reintentar: el servidor no está.
+                raise AIError(f"No se pudo conectar con Ollama en {self._base_url}: {exc}") from exc
             except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
                 last_error = exc
         raise AIError(

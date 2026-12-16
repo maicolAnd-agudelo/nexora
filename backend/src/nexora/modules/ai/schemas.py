@@ -71,3 +71,21 @@ class AITestResponse(BaseModel):
     summary: str | None
     summary_sources: list[AITestSource]
     summary_seconds: float | None
+
+
+# -------------------------------------------------------------------- cálculo
+
+
+class AIRunResponse(BaseModel):
+    """Resultado del cálculo del modo IA sobre una edición (lo mismo que el paso "ai")."""
+
+    edition: date
+    users: int
+    keywords: int
+    keyword_scores: int
+    matches: int
+    summaries_created: int
+    summaries_reused: int
+    summaries_missing: int  # Secciones con noticias que quedaron sin resumen.
+    fallback_keywords: int  # Temas calificados con el score semántico porque la IA falló.
+    error: str | None  # Por qué se usó el respaldo; None si la IA respondió en todo.
