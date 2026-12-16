@@ -1,0 +1,22 @@
+# Dependencias y resultados de compilación: se generan dentro de la imagen.
+node_modules
+.next
+out
+*.tsbuildinfo
+next-env.d.ts
+
+# Secretos y configuración local: nunca entran en la imagen.
+.env
+.env.*
+!.env.example
+
+# Herramientas y archivos que no hacen falta para compilar.
+.git
+.gitignore
+.dockerignore
+Dockerfile
+*.md
+.DS_Store
+.vscode
+.idea
+coverage
