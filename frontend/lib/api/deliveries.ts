@@ -20,3 +20,12 @@ export async function listDeliveries(edition?: string): Promise<Delivery[]> {
 export async function sendTestEmail(body: EmailTestRequest): Promise<EmailTestResult> {
   return unwrap(await api.POST("/deliveries/test", { body, fetch: longFetch }));
 }
+
+/** El correo de un usuario tal como se enviaría hoy, en HTML o en texto plano. */
+export async function previewEmail(userId: string, asText: boolean): Promise<string> {
+  const result = await api.GET("/deliveries/preview", {
+    params: { query: { user_id: userId, text: asText } },
+    parseAs: "text",
+  });
+  return unwrap(result) as string;
+}
