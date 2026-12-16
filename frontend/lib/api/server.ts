@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { Agent, fetch as undiciFetch } from "undici";
 import { API_URL } from "@/lib/config";
 import { EXPIRED_PATH } from "@/lib/auth/constants";
-import { getSessionToken } from "@/lib/auth/session";
+import { clearSessionToken, getSessionToken } from "@/lib/auth/session";
 import type { paths } from "@/lib/api/schema";
 
 /**
@@ -21,17 +21,27 @@ import type { paths } from "@/lib/api/schema";
  * al prerenderizar se detiene aquí (se muestra el fallback del Suspense) y no
  * llega a fetch, que internamente usa Date.now().
  */
-async function sendWithAuth(request: Request, long: boolean): Promise<Response> {
+async function sendWithAuth(
+  request: Request,
+  long: boolean,
+): Promise<Response> {
   await io();
   const token = await getSessionToken();
   if (token) request.headers.set("Authorization", `Bearer ${token}`);
 
-  const response = long ? await fetchWithoutTimeout(request) : await fetch(request, { cache: "no-store" });
+  const response = long
+    ? await fetchWithoutTimeout(request)
+    : await fetch(request, { cache: "no-store" });
 
   // Token vencido o revocado (logout, cambio de contraseña, usuario pausado):
-  // se borra la cookie y se vuelve al login. redirect() lanza una excepción que
-  // Next.js atiende, así que no se debe envolver la llamada en un try/catch.
-  if (response.status === 401) redirect(EXPIRED_PATH);
+  // se vuelve al login. redirect() lanza una excepción que Next.js atiende, así
+  // que no se debe envolver la llamada en un try/catch.
+  if (response.status === 401) {
+    // En una Server Action la cookie se borra aquí mismo; en un Server Component
+    // no se puede (lanza) y la borra proxy.ts al llegar a /login?expirada=1.
+    await clearSessionToken().catch(() => undefined);
+    redirect(EXPIRED_PATH);
+  }
   return response;
 }
 
@@ -82,7 +92,10 @@ export class ApiError extends Error {
 }
 
 /** Convierte el cuerpo de error de FastAPI en un texto para mostrar. */
-export function errorMessage(body: unknown, fallback = "La API respondió con un error."): string {
+export function errorMessage(
+  body: unknown,
+  fallback = "La API respondió con un error.",
+): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
@@ -99,7 +112,11 @@ export function errorMessage(body: unknown, fallback = "La API respondió con un
  *
  *   const users = unwrap(await api.GET("/users"));
  */
-export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
+export function unwrap<T>(result: {
+  data?: T;
+  error?: unknown;
+  response: Response;
+}): T {
   if (result.error !== undefined || result.data === undefined) {
     throw new ApiError(result.response.status, errorMessage(result.error));
   }

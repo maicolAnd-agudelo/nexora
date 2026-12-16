@@ -24,8 +24,11 @@ services:
     build:
       context: ./backend
     command: ["nexora"]
+    # La API solo se publica en este equipo (127.0.0.1), para usar Swagger en
+    # http://localhost:1930/docs. El frontend la usa por la red interna de Docker;
+    # nadie de la red local puede llamarla directamente.
     ports:
-      - "1930:1930"
+      - "127.0.0.1:1930:1930"
     healthcheck:
       test:
         - CMD
@@ -46,6 +49,34 @@ services:
         condition: service_healthy
     # Tiempo para terminar ordenadamente una tarea en curso al detenerse.
     stop_grace_period: 30s
+
+  frontend:
+    image: nexora-frontend:latest
+    build:
+      context: ./frontend
+    environment:
+      # Nombre del servicio en la red interna: el navegador nunca ve esta URL.
+      NEXORA_API_URL: http://api:1930
+      # Atributo Secure de la cookie. Sin definir, se deduce de x-forwarded-proto;
+      # ponlo en "true" si Nexora queda siempre detrás de un proxy con HTTPS.
+      # NEXORA_COOKIE_SECURE: "true"
+    ports:
+      - "5890:5890"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5890/login').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+      start_interval: 3s
+    restart: unless-stopped
 
 volumes:
   nexora-data:
