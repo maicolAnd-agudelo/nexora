@@ -20,14 +20,16 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
 FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# public/ puede no existir en un clon (Git no guarda carpetas vacías): se crea
+# para que la etapa final siempre la encuentre.
 # La URL de la API no se fija al compilar: se lee al ejecutar (NEXORA_API_URL).
-RUN pnpm build
+RUN mkdir -p public && pnpm build
 
 # --- Imagen final: solo el servidor standalone y los archivos estáticos ------------
 FROM node:${NODE_VERSION}-alpine AS runtime
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
-    PORT=5890 \
+    PORT=3000 \
     HOSTNAME=0.0.0.0
 WORKDIR /app
 
@@ -37,5 +39,5 @@ COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 USER node
 
-EXPOSE 5890
+EXPOSE 3000
 CMD ["node", "server.js"]
