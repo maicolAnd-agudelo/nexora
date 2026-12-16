@@ -1,24 +1,12 @@
 "use server";
 
 import { refresh, revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
-import { ApiError } from "@/lib/api/server";
+import { failure, type ActionResult } from "@/lib/actions/result";
 import { getSchedule, runProcessing, type ProcessingRun } from "@/lib/api/processing";
 import { collectNow, type ScrapingRun } from "@/lib/api/scraping";
 
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
-
 const editionSchema = z.iso.date("Elige una fecha válida.");
-
-function failure(error: unknown, busyMessage: string): { ok: false; error: string } {
-  unstable_rethrow(error);
-  if (error instanceof ApiError) {
-    if (error.status === 409) return { ok: false, error: busyMessage };
-    return { ok: false, error: error.message };
-  }
-  return { ok: false, error: "No se pudo conectar con la API de Nexora." };
-}
 
 /** Actualiza Procesamiento (historial) e Inicio (último procesamiento). */
 function refreshScreens() {
@@ -52,7 +40,7 @@ export async function runProcessingAction(
     refreshScreens();
     return { ok: true, data: run };
   } catch (error) {
-    return failure(error, "Ya hay un procesamiento en curso. Espera a que termine.");
+    return failure(error, { 409: "Ya hay un procesamiento en curso. Espera a que termine." });
   }
 }
 
@@ -63,6 +51,6 @@ export async function collectAction(): Promise<ActionResult<ScrapingRun>> {
     refreshScreens();
     return { ok: true, data: run };
   } catch (error) {
-    return failure(error, "Ya hay una recolección en curso. Espera a que termine.");
+    return failure(error, { 409: "Ya hay una recolección en curso. Espera a que termine." });
   }
 }

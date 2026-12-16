@@ -14,7 +14,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { runProcessingAction, type ActionResult } from "@/lib/actions/processing";
+import { runProcessingAction } from "@/lib/actions/processing";
+import type { ActionResult } from "@/lib/actions/result";
 import type { components } from "@/lib/api/schema";
 import { formatEdition } from "@/lib/format";
 import { StepList } from "@/components/processing/step-list";

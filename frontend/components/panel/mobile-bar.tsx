@@ -4,7 +4,18 @@ import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { Brand } from "@/components/brand";
-import { PanelNav } from "@/components/panel/panel-nav";
+import { PanelNavList } from "@/components/panel/panel-nav";
+
+/** Barra superior sin menú: se muestra mientras llega la URL (fallback del Suspense). */
+export function MobileBarFallback() {
+  return (
+    <div className="border-b border-sidebar-border bg-sidebar lg:hidden">
+      <div className="flex h-14 items-center px-4">
+        <Brand />
+      </div>
+    </div>
+  );
+}
 
 /** Barra superior en pantallas pequeñas, con el menú desplegable. */
 export function MobileBar({ footer }: { footer?: ReactNode }) {
@@ -32,7 +43,7 @@ export function MobileBar({ footer }: { footer?: ReactNode }) {
       </div>
       {open && (
         <div id="menu-movil" className="border-t border-sidebar-border px-3 py-4">
-          <PanelNav onNavigate={() => setOpen(false)} />
+          <PanelNavList pathname={pathname} onNavigate={() => setOpen(false)} />
           {footer && <div className="mt-4 border-t border-sidebar-border pt-4">{footer}</div>}
         </div>
       )}

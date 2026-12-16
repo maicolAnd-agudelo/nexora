@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { collectAction, type ActionResult } from "@/lib/actions/processing";
+import { collectAction } from "@/lib/actions/processing";
+import type { ActionResult } from "@/lib/actions/result";
 import type { components } from "@/lib/api/schema";
 import { formatNumber } from "@/lib/format";
 import { SCRAPING_STATUS } from "@/lib/processing-labels";

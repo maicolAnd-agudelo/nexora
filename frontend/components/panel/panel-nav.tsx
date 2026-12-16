@@ -6,11 +6,16 @@ import { ArrowUpRight } from "lucide-react";
 import { edicionNav, isActive, panelNav, type NavItem } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
-function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
-  const pathname = usePathname();
-  const active = isActive(pathname, item.href);
+function NavLink({
+  item,
+  active,
+  onNavigate,
+}: {
+  item: NavItem;
+  active: boolean;
+  onNavigate?: () => void;
+}) {
   const Icon = item.icon;
-
   return (
     <Link
       href={item.href}
@@ -29,14 +34,20 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
   );
 }
 
-/** Menú del panel: configuración arriba y, aparte, las pantallas de noticias. */
-export function PanelNav({ onNavigate }: { onNavigate?: () => void }) {
+type NavListProps = { pathname: string | null; onNavigate?: () => void };
+
+/** El menú sin hooks: con pathname null no marca ninguna sección. */
+export function PanelNavList({ pathname, onNavigate }: NavListProps) {
   return (
     <nav aria-label="Menú principal" className="flex flex-col gap-6">
       <ul className="flex flex-col gap-1">
         {panelNav.map((item) => (
           <li key={item.href}>
-            <NavLink item={item} onNavigate={onNavigate} />
+            <NavLink
+              item={item}
+              active={pathname !== null && isActive(pathname, item.href)}
+              onNavigate={onNavigate}
+            />
           </li>
         ))}
       </ul>
@@ -63,4 +74,12 @@ export function PanelNav({ onNavigate }: { onNavigate?: () => void }) {
       </div>
     </nav>
   );
+}
+
+/**
+ * Menú con la sección actual marcada. usePathname lee la URL de la petición:
+ * con Cache Components va dentro de un Suspense, con PanelNavList como fallback.
+ */
+export function PanelNav({ onNavigate }: { onNavigate?: () => void }) {
+  return <PanelNavList pathname={usePathname()} onNavigate={onNavigate} />;
 }
