@@ -14,7 +14,10 @@ x-backend: &backend
     DATA_DIR: /app/DATA
     EMBEDDINGS_CACHE_DIR: /app/.cache/models
   volumes:
-    - nexora-data:/app/DATA
+    # Datos en la carpeta del repositorio (excluida de Git): se pueden ver,
+    # respaldar y copiar directamente. La API y el worker comparten la misma.
+    - ./backend/DATA:/app/DATA
+    # Modelo de embeddings descargado: en un volumen para no bajarlo otra vez.
     - nexora-models:/app/.cache/models
   restart: unless-stopped
 
@@ -81,5 +84,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  nexora-data:
   nexora-models:
