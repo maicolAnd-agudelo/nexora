@@ -3,6 +3,8 @@
 import asyncio
 from collections.abc import Callable, Sequence
 from datetime import date, datetime
+from enum import Enum
+from typing import Final, Literal
 
 import httpx2
 
@@ -16,6 +18,14 @@ from nexora.modules.contents.schemas import ArticlePreview
 from nexora.modules.sources.repository import SourceRepository
 
 NOT_FOUND = "No se encontró el texto de la noticia en la página."
+
+
+class _Saved(Enum):
+    SELECTOR = "saved"
+
+
+SAVED_SELECTOR: Final = _Saved.SELECTOR
+"""Valor por defecto de ``preview``: usar el article_selector guardado del medio."""
 
 
 class ContentService:
@@ -63,13 +73,22 @@ class ContentService:
         by_url = reusable | {content.url: content for content in new}
         return {article.id: by_url[article.url] for article in articles}
 
-    async def preview(self, source_id: str, url: str) -> ArticlePreview:
-        """Prueba la extracción de una URL con el selector del medio, sin guardar nada.
+    async def preview(
+        self,
+        source_id: str,
+        url: str,
+        selector: str | None | Literal[_Saved.SELECTOR] = SAVED_SELECTOR,
+    ) -> ArticlePreview:
+        """Prueba la extracción de una URL, sin guardar nada.
 
-        Sin el titular del RSS, el recorte por título usa el título de la propia página.
+        Por defecto usa el selector guardado del medio; con ``selector`` se prueba otro (o
+        ninguno, con None) sin cambiar el medio. Sin el titular del RSS, el recorte por título
+        usa el título de la propia página.
         """
         source = self._sources.get(source_id)
-        selector = source.article_selector
+        saved = source.article_selector
+        if selector is SAVED_SELECTOR:
+            selector = saved
         status_code: int | None = None
         try:
             response = await self._client.get(url)
@@ -80,6 +99,7 @@ class ContentService:
                 source_id=source_id,
                 url=url,
                 selector=selector,
+                saved_selector=saved,
                 status_code=status_code,
                 method=None,
                 partial=False,
@@ -93,6 +113,7 @@ class ContentService:
             source_id=source_id,
             url=url,
             selector=selector,
+            saved_selector=saved,
             status_code=status_code,
             method=extracted.method if extracted else None,
             partial=extracted.partial if extracted else False,

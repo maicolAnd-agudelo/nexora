@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from nexora.modules.contents.dependencies import ContentServiceDep
 from nexora.modules.contents.schemas import ArticlePreview, ArticlePreviewRequest
+from nexora.modules.contents.service import SAVED_SELECTOR
 
 router = APIRouter(tags=["contents"])
 
@@ -16,8 +17,11 @@ router = APIRouter(tags=["contents"])
 async def article_preview(
     source_id: str, data: ArticlePreviewRequest, service: ContentServiceDep
 ) -> ArticlePreview:
-    """Descarga la URL y extrae el texto con el article_selector del medio (o trafilatura).
+    """Descarga la URL y extrae el texto, sin guardar nada.
 
-    No guarda nada: sirve para ajustar el selector antes de usar el modo IA.
+    Por defecto usa el article_selector guardado del medio. Con `selector` se prueba otro
+    sin cambiar el medio (útil para ajustarlo antes de guardarlo), y con `selector: null`
+    se prueba sin selector: JSON-LD y trafilatura.
     """
-    return await service.preview(source_id, str(data.url))
+    selector = data.selector if data.selector_given else SAVED_SELECTOR
+    return await service.preview(source_id, str(data.url), selector)

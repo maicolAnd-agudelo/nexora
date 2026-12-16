@@ -6,8 +6,7 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
-.env
-.env.produccion
+
 .coverage
 htmlcov/
 .DS_Store 
@@ -64,3 +63,7 @@ node_modules/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# env files: nunca se suben, salvo el ejemplo
+.env*
+!.env.example
