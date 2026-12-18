@@ -43,20 +43,20 @@ La idea central es que el proyecto **funcione sin depender de APIs externas de p
 
 ## Estado del proyecto
 
-| Etapa | Descripción | Estado |
-|---|---|---|
-| 1 | Base del proyecto: configuración, `/health`, estructura | ✅ |
-| 2 | Persistencia en JSON con escritura atómica y bloqueos | ✅ |
-| 3 | Fuentes (medios) y sus feeds RSS | ✅ |
-| 4 | Recolección de titulares por edición y vista previa de feeds | ✅ |
-| 5 | Usuarios, roles, suscripciones y administrador inicial | ✅ |
-| 6 | Modo semántico: embeddings locales, calibración y palabras exactas | ✅ |
-| 7 | Correo diario: SMTP, plantilla HTML, vista previa y envíos de prueba | ✅ |
-| 8 | Worker: recolecciones programadas, procesamiento, reintentos y recuperación | ✅ |
-| — | Docker y Docker Compose | ✅ |
-| 9 | Autenticación de administradores con JWT | ✅ |
-| 10 | Modo IA con Ollama: noticia completa, score con IA, resúmenes y alertas | ✅ |
-| 11 | Frontend y CI en GitHub Actions | ⏳ |
+| Etapa | Descripción                                                                 | Estado |
+| ----- | --------------------------------------------------------------------------- | ------ |
+| 1     | Base del proyecto: configuración, `/health`, estructura                     | ✅     |
+| 2     | Persistencia en JSON con escritura atómica y bloqueos                       | ✅     |
+| 3     | Fuentes (medios) y sus feeds RSS                                            | ✅     |
+| 4     | Recolección de titulares por edición y vista previa de feeds                | ✅     |
+| 5     | Usuarios, roles, suscripciones y administrador inicial                      | ✅     |
+| 6     | Modo semántico: embeddings locales, calibración y palabras exactas          | ✅     |
+| 7     | Correo diario: SMTP, plantilla HTML, vista previa y envíos de prueba        | ✅     |
+| 8     | Worker: recolecciones programadas, procesamiento, reintentos y recuperación | ✅     |
+| —     | Docker y Docker Compose                                                     | ✅     |
+| 9     | Autenticación de administradores con JWT                                    | ✅     |
+| 10    | Modo IA con Ollama: noticia completa, score con IA, resúmenes y alertas     | ✅     |
+| 11    | Panel web en Next.js, Docker con el frontend y CI en GitHub Actions         | ✅     |
 
 ---
 
@@ -89,12 +89,12 @@ flowchart LR
 
 Cada suscripción tiene dos listas:
 
-| Lista | Para qué | Cómo coincide |
-|---|---|---|
-| `keywords` (temas) | Conceptos: "inteligencia artificial", "fútbol", "economía" | Por significado (embeddings) o de forma literal |
-| `exact_keywords` (nombres) | Nombres propios: equipos, personas, empresas | Solo si la frase aparece literalmente en el título o la descripción |
+| Lista                      | Para qué                                                   | Cómo coincide                                                       |
+| -------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| `keywords` (temas)         | Conceptos: "inteligencia artificial", "fútbol", "economía" | Por significado (embeddings) o de forma literal                     |
+| `exact_keywords` (nombres) | Nombres propios: equipos, personas, empresas               | Solo si la frase aparece literalmente en el título o la descripción |
 
-La separación nació de un caso real: con "Atlético Nacional" como tema, el modelo devolvía cualquier noticia de fútbol y hasta de política *nacional*, porque el nombre está formado por palabras comunes. Como nombre exacto, solo llegan las noticias que lo mencionan.
+La separación nació de un caso real: con "Atlético Nacional" como tema, el modelo devolvía cualquier noticia de fútbol y hasta de política _nacional_, porque el nombre está formado por palabras comunes. Como nombre exacto, solo llegan las noticias que lo mencionan.
 
 La comparación literal no distingue mayúsculas ni tildes y busca la palabra completa ("Petro" no coincide con "Petrobras").
 
@@ -102,11 +102,11 @@ La comparación literal no distingue mayúsculas ni tildes y busca la palabra co
 
 El modelo corre **dentro del backend** con [FastEmbed](https://github.com/qdrant/fastembed) (ONNX Runtime): no necesita PyTorch, GPU ni un servicio aparte. Se descarga la primera vez que se usa y queda en `EMBEDDINGS_CACHE_DIR`.
 
-| Modelo | Piso | Techo | Notas |
-|---|---|---|---|
-| `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` | 0,15 | 0,50 | **Por defecto.** El que mejor ordenó los titulares en español |
-| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 0,07 | 0,45 | Más liviano y rápido |
-| `jinaai/jina-embeddings-v2-base-es` | 0,00 | 0,30 | Especializado en español e inglés |
+| Modelo                                                        | Piso | Techo | Notas                                                         |
+| ------------------------------------------------------------- | ---- | ----- | ------------------------------------------------------------- |
+| `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` | 0,15 | 0,50  | **Por defecto.** El que mejor ordenó los titulares en español |
+| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 0,07 | 0,45  | Más liviano y rápido                                          |
+| `jinaai/jina-embeddings-v2-base-es`                           | 0,00 | 0,30  | Especializado en español e inglés                             |
 
 ### Score calibrado
 
@@ -155,23 +155,23 @@ Las palabras de `exact_keywords` **no pasan por la IA**: coinciden solo si apare
 
 Para resumir, Nexora descarga la página de cada noticia elegida y extrae el cuerpo con cuatro niveles, en orden:
 
-| Nivel | Cómo | Cuándo sirve |
-|---|---|---|
-| 1. Selector CSS | `article_selector` configurado en el medio | Exacto: el administrador eligió qué partes de la página son el cuerpo |
-| 2. JSON-LD | El `articleBody` que muchos medios publican para los buscadores | Limpio y sin configuración; si el medio lo marca como de pago, se compara con el nivel 3 |
-| 3. trafilatura | Extracción genérica por heurísticas | Cualquier medio. Se recorta lo que aparece antes del título y se descarta si no habla de la noticia |
-| 4. Descripción del RSS | El texto del feed | Respaldo: la noticia se marca como parcial |
+| Nivel                  | Cómo                                                            | Cuándo sirve                                                                                        |
+| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 1. Selector CSS        | `article_selector` configurado en el medio                      | Exacto: el administrador eligió qué partes de la página son el cuerpo                               |
+| 2. JSON-LD             | El `articleBody` que muchos medios publican para los buscadores | Limpio y sin configuración; si el medio lo marca como de pago, se compara con el nivel 3            |
+| 3. trafilatura         | Extracción genérica por heurísticas                             | Cualquier medio. Se recorta lo que aparece antes del título y se descarta si no habla de la noticia |
+| 4. Descripción del RSS | El texto del feed                                               | Respaldo: la noticia se marca como parcial                                                          |
 
 El texto descargado se guarda por edición y se reutiliza. Si cambia el selector del medio o mejora el extractor (`EXTRACTOR_VERSION`), se vuelve a descargar solo.
 
-Para configurar y probar el selector de un medio está `POST /sources/{id}/article-preview`: muestra el texto que se extraería de una URL, con qué nivel y si es parcial.
+Para configurar y probar el selector de un medio está `POST /sources/{id}/article-preview`: muestra el texto que se extraería de una URL, con qué nivel y si es parcial. El campo `selector` es opcional: si no se envía se usa el selector guardado, con `null` se prueba sin selector y con un texto se prueba ese selector **sin guardarlo**. La respuesta incluye `saved_selector` para comparar.
 
 ### Resúmenes
 
 - **De 3 a 6 frases y como máximo 120 palabras**, solo con hechos escritos en las noticias. El prompt prohíbe deducir resultados, fechas o lugares, y trata el texto de las páginas como datos, no como instrucciones (avisos de cookies, chats o enlaces a otras notas no lo desvían).
 - **Temperatura 0:** la misma entrada da el mismo resumen.
 - **Compartidos:** un resumen se identifica por la palabra clave y el conjunto exacto de noticias. Si dos usuarios tienen las mismas noticias para la misma palabra, se escribe una vez. Un ensayo deja los resúmenes listos para el procesamiento real.
-- En el correo van con el aviso *"Resumen generado con IA a partir de N noticias; puede contener imprecisiones."*
+- En el correo van con el aviso _"Resumen generado con IA a partir de N noticias; puede contener imprecisiones."_
 
 ### Si la IA falla
 
@@ -179,17 +179,17 @@ Ollama puede no estar configurado, estar apagado o tardar demasiado. En ese caso
 
 - **Corte inmediato:** tras el primer error no se vuelve a llamar a la IA en ese procesamiento (sin conexión, el error llega en unos 10 segundos).
 - **Respaldo semántico:** los temas que faltan se califican con el score de la preselección (100 si la palabra aparece literalmente).
-- **Sin resumen:** las secciones sin resumen llevan la nota *"Resumen no disponible hoy."*
+- **Sin resumen:** las secciones sin resumen llevan la nota _"Resumen no disponible hoy."_
 - El paso `ai` queda `partial` con el motivo, el procesamiento termina `completed_with_errors` y los **administradores activos reciben una alerta por correo**.
 
 ### Modelo y tiempos
 
 Probado con una GPU de 5 GB (Quadro P2000) y titulares reales de El Tiempo:
 
-| Modelo | Score (15 titulares) | Resumen (6 noticias) | Observaciones |
-|---|---|---|---|
-| `qwen2.5:latest` (7B) | ~30 s | ~27 s | **Por defecto.** Resúmenes más precisos; no cabe completo en 5 GB (15 % en CPU) |
-| `gemma3:4b` | ~18 s | ~15 s | Cabe completo en la GPU y es más rápido; se equivoca más en detalles del resumen |
+| Modelo                | Score (15 titulares) | Resumen (6 noticias) | Observaciones                                                                    |
+| --------------------- | -------------------- | -------------------- | -------------------------------------------------------------------------------- |
+| `qwen2.5:latest` (7B) | ~30 s                | ~27 s                | **Por defecto.** Resúmenes más precisos; no cabe completo en 5 GB (15 % en CPU)  |
+| `gemma3:4b`           | ~18 s                | ~15 s                | Cabe completo en la GPU y es más rápido; se equivoca más en detalles del resumen |
 
 Unos 30 a 60 segundos por palabra clave única. Como el procesamiento corre a las 19:00 y nadie lo está esperando, se prefirió la calidad. Cambiar de modelo es un `PUT /ai/config`; para compararlos antes está `POST /ai/test`, que mide el tiempo de cada llamada sin guardar nada.
 
@@ -203,11 +203,11 @@ El umbral es uno por usuario, pero el número significa algo distinto en cada mo
 
 El **worker** es un proceso aparte de la API que ejecuta las tareas a su hora:
 
-| Tarea | Cuándo | Qué hace |
-|---|---|---|
-| Recolección | `COLLECTION_CRON` (por defecto 1, 7 y 13 h) | Recolecta la edición en curso |
-| Procesamiento | `PROCESSING_HOUR` (por defecto 19 h) | Recolección final → matching semántico → modo IA → correo → limpieza de la edición que cerró |
-| Reintentos | Cada 5 minutos revisa si hay uno vencido | Reenvía solo los correos que fallaron |
+| Tarea         | Cuándo                                      | Qué hace                                                                                     |
+| ------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Recolección   | `COLLECTION_CRON` (por defecto 1, 7 y 13 h) | Recolecta la edición en curso                                                                |
+| Procesamiento | `PROCESSING_HOUR` (por defecto 19 h)        | Recolección final → matching semántico → modo IA → correo → limpieza de la edición que cerró |
+| Reintentos    | Cada 5 minutos revisa si hay uno vencido    | Reenvía solo los correos que fallaron                                                        |
 
 ### Estados de un procesamiento
 
@@ -304,25 +304,25 @@ Un JWT normalmente sigue siendo válido hasta que expira. Nexora lo evita así:
 
 ### Stack
 
-| Componente | Herramienta |
-|---|---|
-| Lenguaje | Python 3.13 |
-| Gestor de paquetes y build | [uv](https://docs.astral.sh/uv/) con `uv_build` |
-| API | FastAPI + Uvicorn |
-| Tareas programadas | APScheduler 3 |
-| Validación y configuración | Pydantic v2 + pydantic-settings |
-| Cliente HTTP | httpx2 (asíncrono) |
-| Lectura de feeds | feedparser |
-| Embeddings | FastEmbed (ONNX) + NumPy |
-| Modelo de lenguaje | Ollama (API `/api/chat` con salida JSON forzada) |
-| Extracción de la noticia | lxml + cssselect, JSON-LD y trafilatura |
-| Contraseñas | Argon2id (argon2-cffi) |
-| Autenticación | JWT (PyJWT) con el flujo de contraseña de OAuth2 |
-| Plantillas de correo | Jinja2 |
-| Correo | `smtplib` de la librería estándar |
-| Bloqueos entre procesos | filelock |
-| Contenedores | Docker + Docker Compose |
-| Pruebas y estilo | pytest + Ruff |
+| Componente                 | Herramienta                                      |
+| -------------------------- | ------------------------------------------------ |
+| Lenguaje                   | Python 3.13                                      |
+| Gestor de paquetes y build | [uv](https://docs.astral.sh/uv/) con `uv_build`  |
+| API                        | FastAPI + Uvicorn                                |
+| Tareas programadas         | APScheduler 3                                    |
+| Validación y configuración | Pydantic v2 + pydantic-settings                  |
+| Cliente HTTP               | httpx2 (asíncrono)                               |
+| Lectura de feeds           | feedparser                                       |
+| Embeddings                 | FastEmbed (ONNX) + NumPy                         |
+| Modelo de lenguaje         | Ollama (API `/api/chat` con salida JSON forzada) |
+| Extracción de la noticia   | lxml + cssselect, JSON-LD y trafilatura          |
+| Contraseñas                | Argon2id (argon2-cffi)                           |
+| Autenticación              | JWT (PyJWT) con el flujo de contraseña de OAuth2 |
+| Plantillas de correo       | Jinja2                                           |
+| Correo                     | `smtplib` de la librería estándar                |
+| Bloqueos entre procesos    | filelock                                         |
+| Contenedores               | Docker + Docker Compose                          |
+| Pruebas y estilo           | pytest + Ruff                                    |
 
 ### Organización por funcionalidades
 
@@ -378,20 +378,24 @@ Las fechas se guardan en UTC y se muestran en la zona horaria configurada.
 
 ## Ejecución con Docker
 
-Es la forma recomendada. El `docker-compose.yml` está en la **raíz del repositorio** y levanta dos contenedores de la misma imagen:
+Es la forma recomendada. El `docker-compose.yml` está en la **raíz del repositorio** y levanta tres contenedores: la API y el worker comparten la imagen del backend, y el panel web usa la del frontend.
 
-| Servicio | Comando | Puerto |
-|---|---|---|
-| `api` | `nexora` | `1930` |
-| `worker` | `nexora-worker run` | — |
+| Servicio   | Comando             | Puerto                                     |
+| ---------- | ------------------- | ------------------------------------------ |
+| `api`      | `nexora`            | `127.0.0.1:1930` (solo el propio servidor) |
+| `worker`   | `nexora-worker run` | —                                          |
+| `frontend` | `node server.js`    | `5890`                                     |
 
 ```bash
 cd nexora
 cp backend/.env.example backend/.env    # y edítalo
+mkdir -p backend/DATA
+sudo chown -R 1000:1000 backend/DATA    # el usuario de los contenedores es el uid 1000
 docker compose up -d --build
 ```
 
-- API: <http://localhost:1930/docs>
+- Panel: <http://IP-DEL-SERVIDOR:5890>
+- API: <http://localhost:1930/docs> desde el propio servidor; desde otro equipo, con un túnel SSH: `ssh -L 1930:localhost:1930 usuario@servidor`
 - Estado: `docker compose ps` (la API debe aparecer `healthy`)
 - Registros del worker: `docker compose logs -f worker`
 - Detener: `docker compose down`
@@ -399,23 +403,23 @@ docker compose up -d --build
 Detalles:
 
 - **Imagen en dos etapas:** uv instala las dependencias exactas de `uv.lock` y la imagen final solo lleva el entorno instalado y el código. Corre con un usuario sin privilegios.
-- **Volúmenes:** `nexora-data` guarda los JSON (incluida la configuración de la IA) y `nexora-models` guarda el modelo de embeddings. Sobreviven a `docker compose down`; solo se borran con `docker compose down -v`.
+- **Datos:** `backend/DATA` se monta en `/app/DATA`, así los JSON (incluida la configuración de la IA) quedan en el servidor y se respaldan copiando la carpeta. Debe pertenecer al uid 1000; si no, la API no arranca y en los registros aparece `PermissionError` sobre `DATA/.locks`.
+- **Modelo:** el volumen `nexora-models` guarda el modelo de embeddings. Sobrevive a `docker compose down`; solo se borra con `docker compose down -v`.
+- **Panel:** el frontend habla con la API por la red interna de Compose (`http://api:1930`); el navegador nunca llama a la API directamente. Los detalles están en [`frontend/README.md`](../frontend/README.md).
 - **Configuración:** los contenedores leen `backend/.env`. Compose fija dentro del contenedor `APP_ENV=production`, `APP_HOST=0.0.0.0`, `APP_PORT=1930` y las rutas de datos y del modelo.
 - **Arranque ordenado:** el worker espera a que la API esté sana, porque la API crea los archivos de datos y el administrador inicial.
 - **Primer matching:** descarga el modelo (~1 GB) al volumen y tarda unos minutos; después queda guardado.
 
-Para pasar datos de una instalación local a Docker:
+Para pasar datos de una instalación local a Docker, copia su `DATA/` en `backend/DATA` del servidor y devuélvela al uid 1000:
 
 ```bash
-docker compose cp backend/DATA/. api:/app/DATA/
-# docker cp deja los archivos a nombre de root: se devuelven al usuario del contenedor
-# y se quitan los bloqueos copiados (se crean de nuevo solos).
-docker compose run --rm --no-deps --user root api \
-  sh -c "rm -rf /app/DATA/.locks && chown -R nexora:nexora /app/DATA"
-docker compose restart
+docker compose down
+rm -rf backend/DATA/.locks              # los bloqueos se crean de nuevo solos
+sudo chown -R 1000:1000 backend/DATA
+docker compose up -d
 ```
 
-> El puerto 1930 queda abierto a tu red y la API exige iniciar sesión. Para exponerla a internet, ponla detrás de un proxy inverso con HTTPS (Caddy, Nginx o Traefik): sin HTTPS, la contraseña y el token viajan sin cifrar.
+> La API solo escucha en `127.0.0.1` y el panel queda en el puerto 5890 de tu red. Para exponer el panel a internet, ponlo detrás de un proxy inverso con HTTPS (Caddy, Nginx o Traefik): sin HTTPS, la contraseña y la cookie de sesión viajan sin cifrar.
 
 ---
 
@@ -447,60 +451,60 @@ Todo se configura con variables de entorno o con el archivo `backend/.env`. Una 
 
 ### Aplicación y ediciones
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `APP_ENV` | `development` | `development`, `production` o `test` |
-| `APP_HOST` / `APP_PORT` | `127.0.0.1` / `8000` | Dirección de la API (en Docker: `0.0.0.0` / `1930`) |
-| `APP_TIMEZONE` | `America/Bogota` | Zona horaria de las ediciones, los horarios y los correos |
-| `DATA_DIR` | `DATA` | Carpeta de datos (relativa a `backend/`) |
-| `PROCESSING_HOUR` | `19` | Hora de cierre de la edición y del procesamiento |
+| Variable                | Por defecto          | Descripción                                               |
+| ----------------------- | -------------------- | --------------------------------------------------------- |
+| `APP_ENV`               | `development`        | `development`, `production` o `test`                      |
+| `APP_HOST` / `APP_PORT` | `127.0.0.1` / `8000` | Dirección de la API (en Docker: `0.0.0.0` / `1930`)       |
+| `APP_TIMEZONE`          | `America/Bogota`     | Zona horaria de las ediciones, los horarios y los correos |
+| `DATA_DIR`              | `DATA`               | Carpeta de datos (relativa a `backend/`)                  |
+| `PROCESSING_HOUR`       | `19`                 | Hora de cierre de la edición y del procesamiento          |
 
 ### Procesamiento automático
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `COLLECTION_CRON` | `0 1,7,13 * * *` | Recolecciones durante el día, en formato cron y en `APP_TIMEZONE` |
-| `DELIVERY_RETRY_INTERVAL_MINUTES` | `30` | Minutos entre reintentos de correos fallidos |
-| `DELIVERY_MAX_RETRIES` | `3` | Reintentos antes de terminar como `completed_with_errors` |
-| `PROCESSING_RUNS_RETENTION_DAYS` | `30` | Días que se conserva el registro de procesamientos |
-| `DELIVERIES_RETENTION_DAYS` | `30` | Días que se conserva el registro de envíos |
+| Variable                          | Por defecto      | Descripción                                                       |
+| --------------------------------- | ---------------- | ----------------------------------------------------------------- |
+| `COLLECTION_CRON`                 | `0 1,7,13 * * *` | Recolecciones durante el día, en formato cron y en `APP_TIMEZONE` |
+| `DELIVERY_RETRY_INTERVAL_MINUTES` | `30`             | Minutos entre reintentos de correos fallidos                      |
+| `DELIVERY_MAX_RETRIES`            | `3`              | Reintentos antes de terminar como `completed_with_errors`         |
+| `PROCESSING_RUNS_RETENTION_DAYS`  | `30`             | Días que se conserva el registro de procesamientos                |
+| `DELIVERIES_RETENTION_DAYS`       | `30`             | Días que se conserva el registro de envíos                        |
 
 En `COLLECTION_CRON`, para el día de la semana usa nombres (`mon-fri`): los números no siguen la convención de cron.
 
 ### Recolección
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `SCRAPING_TIMEOUT_SECONDS` | `15` | Tiempo máximo por feed |
-| `SCRAPING_MAX_CONCURRENCY` | `5` | Feeds leídos en paralelo |
-| `SCRAPING_USER_AGENT` | `NexoraBot/0.1` | Identificación ante los medios |
-| `SCRAPING_RUNS_RETENTION_DAYS` | `7` | Días que se conserva el registro de recolecciones |
+| Variable                       | Por defecto     | Descripción                                       |
+| ------------------------------ | --------------- | ------------------------------------------------- |
+| `SCRAPING_TIMEOUT_SECONDS`     | `15`            | Tiempo máximo por feed                            |
+| `SCRAPING_MAX_CONCURRENCY`     | `5`             | Feeds leídos en paralelo                          |
+| `SCRAPING_USER_AGENT`          | `NexoraBot/0.1` | Identificación ante los medios                    |
+| `SCRAPING_RUNS_RETENTION_DAYS` | `7`             | Días que se conserva el registro de recolecciones |
 
 ### Embeddings
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `EMBEDDINGS_MODEL` | `…paraphrase-multilingual-mpnet-base-v2` | Uno de los [modelos soportados](#modelo-de-embeddings) |
-| `EMBEDDINGS_CACHE_DIR` | `.cache/models` | Dónde se guarda el modelo descargado |
+| Variable               | Por defecto                              | Descripción                                            |
+| ---------------------- | ---------------------------------------- | ------------------------------------------------------ |
+| `EMBEDDINGS_MODEL`     | `…paraphrase-multilingual-mpnet-base-v2` | Uno de los [modelos soportados](#modelo-de-embeddings) |
+| `EMBEDDINGS_CACHE_DIR` | `.cache/models`                          | Dónde se guarda el modelo descargado                   |
 
 ### Administrador inicial
 
-| Variable | Descripción |
-|---|---|
-| `INITIAL_ADMIN_NAME` | Nombre del primer administrador |
-| `INITIAL_ADMIN_EMAIL` | Correo del primer administrador |
+| Variable                 | Descripción                                     |
+| ------------------------ | ----------------------------------------------- |
+| `INITIAL_ADMIN_NAME`     | Nombre del primer administrador                 |
+| `INITIAL_ADMIN_EMAIL`    | Correo del primer administrador                 |
 | `INITIAL_ADMIN_PASSWORD` | Contraseña (mínimo 12 caracteres). **Cámbiala** |
 
 Solo se usan si no existe ningún administrador. Si las dejas vacías, Nexora arranca y muestra una advertencia.
 
 ### Autenticación
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `JWT_SECRET_KEY` | — | Clave para firmar los tokens (mínimo 32 caracteres). Vacía: se genera y se guarda en `DATA/.secrets/jwt.key` |
-| `JWT_EXPIRE_MINUTES` | `60` | Duración de una sesión |
-| `LOGIN_MAX_ATTEMPTS` | `5` | Intentos fallidos antes de bloquear el correo |
-| `LOGIN_LOCKOUT_MINUTES` | `15` | Minutos de bloqueo |
+| Variable                | Por defecto | Descripción                                                                                                  |
+| ----------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `JWT_SECRET_KEY`        | —           | Clave para firmar los tokens (mínimo 32 caracteres). Vacía: se genera y se guarda en `DATA/.secrets/jwt.key` |
+| `JWT_EXPIRE_MINUTES`    | `60`        | Duración de una sesión                                                                                       |
+| `LOGIN_MAX_ATTEMPTS`    | `5`         | Intentos fallidos antes de bloquear el correo                                                                |
+| `LOGIN_LOCKOUT_MINUTES` | `15`        | Minutos de bloqueo                                                                                           |
 
 Para definir tu propia clave: `openssl rand -hex 32`. Si la cambias, todas las sesiones abiertas se cierran.
 
@@ -508,17 +512,17 @@ Para definir tu propia clave: `openssl rand -hex 32`. Si la cambias, todas las s
 
 El modo IA no se configura en el `.env`: se configura desde la API con `PUT /ai/config` y se guarda en `DATA/ai_config.json`. Sin `base_url`, la IA queda "no configurada" y los suscriptores en modo IA reciben el respaldo semántico.
 
-| Campo | Por defecto | Descripción |
-|---|---|---|
-| `provider` | `ollama` | Proveedor de IA (por ahora solo Ollama) |
-| `base_url` | — | Dirección de Ollama, por ejemplo `http://192.168.1.52:11434` |
-| `model` | `qwen2.5:latest` | Modelo instalado en Ollama |
-| `timeout_seconds` | `180` | Tiempo máximo por respuesta (conectar tiene su propio límite de 10 s) |
-| `context_tokens` | `4096` | Contexto del modelo; el resumen usa unos 3.000 |
-| `candidates_per_keyword` | `15` | Titulares que la preselección le pasa al modelo |
-| `articles_per_summary` | `6` | Noticias con las que se escribe cada resumen |
-| `max_chars_per_article` | `1500` | Caracteres de cada noticia que entran al resumen |
-| `section_match_floor` | `70` | Score mínimo si la palabra clave aparece en la sección del medio (0 lo desactiva) |
+| Campo                    | Por defecto      | Descripción                                                                       |
+| ------------------------ | ---------------- | --------------------------------------------------------------------------------- |
+| `provider`               | `ollama`         | Proveedor de IA (por ahora solo Ollama)                                           |
+| `base_url`               | —                | Dirección de Ollama, por ejemplo `http://192.168.1.52:11434`                      |
+| `model`                  | `qwen2.5:latest` | Modelo instalado en Ollama                                                        |
+| `timeout_seconds`        | `180`            | Tiempo máximo por respuesta (conectar tiene su propio límite de 10 s)             |
+| `context_tokens`         | `4096`           | Contexto del modelo; el resumen usa unos 3.000                                    |
+| `candidates_per_keyword` | `15`             | Titulares que la preselección le pasa al modelo                                   |
+| `articles_per_summary`   | `6`              | Noticias con las que se escribe cada resumen                                      |
+| `max_chars_per_article`  | `1500`           | Caracteres de cada noticia que entran al resumen                                  |
+| `section_match_floor`    | `70`             | Score mínimo si la palabra clave aparece en la sección del medio (0 lo desactiva) |
 
 `PUT /ai/config` reemplaza la configuración completa: los campos que no envíes vuelven a su valor por defecto.
 
@@ -526,21 +530,21 @@ Si Ollama corre en otra máquina de tu red, debe escuchar en todas las interface
 
 ### Correo (SMTP)
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `SMTP_HOST` | — | Servidor SMTP. Si está vacío, el correo queda desactivado |
-| `SMTP_PORT` | `587` | Puerto |
-| `SMTP_SECURITY` | `starttls` | `starttls` (587), `ssl` (465) o `none` |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | — | Credenciales. Van juntas, o ninguna |
-| `SMTP_TIMEOUT_SECONDS` | `15` | Tiempo máximo de conexión |
-| `EMAIL_FROM_ADDRESS` | — | Remitente |
-| `EMAIL_FROM_NAME` | `Nexora` | Nombre visible del remitente |
-| `EMAIL_MAX_ITEMS_PER_KEYWORD` | `10` | Noticias por palabra clave en el correo |
+| Variable                          | Por defecto | Descripción                                               |
+| --------------------------------- | ----------- | --------------------------------------------------------- |
+| `SMTP_HOST`                       | —           | Servidor SMTP. Si está vacío, el correo queda desactivado |
+| `SMTP_PORT`                       | `587`       | Puerto                                                    |
+| `SMTP_SECURITY`                   | `starttls`  | `starttls` (587), `ssl` (465) o `none`                    |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | —           | Credenciales. Van juntas, o ninguna                       |
+| `SMTP_TIMEOUT_SECONDS`            | `15`        | Tiempo máximo de conexión                                 |
+| `EMAIL_FROM_ADDRESS`              | —           | Remitente                                                 |
+| `EMAIL_FROM_NAME`                 | `Nexora`    | Nombre visible del remitente                              |
+| `EMAIL_MAX_ITEMS_PER_KEYWORD`     | `10`        | Noticias por palabra clave en el correo                   |
 
 #### Con Gmail
 
 1. Activa la verificación en dos pasos en tu cuenta de Google.
-2. Crea una **contraseña de aplicación** en *Cuenta de Google → Seguridad → Contraseñas de aplicación*.
+2. Crea una **contraseña de aplicación** en _Cuenta de Google → Seguridad → Contraseñas de aplicación_.
 3. Configura:
 
    ```env
@@ -571,13 +575,20 @@ Todos los pasos se pueden hacer desde `/docs`. Con el worker corriendo, los paso
 ```http
 POST /sources
 ```
+
 ```json
 {
   "name": "El Tiempo",
   "type": "rss",
   "feeds": [
-    { "url": "https://www.eltiempo.com/rss/deportes.xml", "section": "Deportes" },
-    { "url": "https://www.eltiempo.com/rss/economia.xml", "section": "Economía" }
+    {
+      "url": "https://www.eltiempo.com/rss/deportes.xml",
+      "section": "Deportes"
+    },
+    {
+      "url": "https://www.eltiempo.com/rss/economia.xml",
+      "section": "Economía"
+    }
   ]
 }
 ```
@@ -596,6 +607,7 @@ GET  /articles
 ```http
 POST /users
 ```
+
 ```json
 {
   "name": "Ana",
@@ -615,6 +627,7 @@ POST /users
 ```http
 POST /matching/test
 ```
+
 ```json
 { "keyword": "economía", "limit": 20 }
 ```
@@ -664,76 +677,76 @@ La referencia completa, con esquemas y ejemplos, está en `/docs`. Todos los end
 
 ### Autenticación
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `POST` | `/auth/login` | Correo (`username`) y contraseña → token JWT. Público |
-| `POST` | `/auth/logout` | Cierra todas las sesiones del administrador |
-| `GET` | `/auth/me` | El administrador de la sesión |
+| Método | Ruta                | Descripción                                                     |
+| ------ | ------------------- | --------------------------------------------------------------- |
+| `POST` | `/auth/login`       | Correo (`username`) y contraseña → token JWT. Público           |
+| `POST` | `/auth/logout`      | Cierra todas las sesiones del administrador                     |
+| `GET`  | `/auth/me`          | El administrador de la sesión                                   |
 | `POST` | `/auth/me/password` | Cambia tu contraseña (pide la actual) y devuelve un token nuevo |
 
 ### Sistema
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` | `/health` | Estado, versión, entorno y hora del servidor. Público |
+| Método | Ruta      | Descripción                                           |
+| ------ | --------- | ----------------------------------------------------- |
+| `GET`  | `/health` | Estado, versión, entorno y hora del servidor. Público |
 
 ### Fuentes
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` / `POST` | `/sources` | Listar y crear medios |
-| `GET` / `PATCH` / `DELETE` | `/sources/{id}` | Consultar, editar y eliminar un medio |
-| — | `/sources/{id}/enable` · `/disable` | Habilitar o pausar un medio |
-| — | `/sources/{id}/feeds…` | Agregar, editar, eliminar, habilitar y pausar feeds |
-| `POST` | `/sources/{id}/preview` | Vista previa de los feeds sin guardar nada |
-| `POST` | `/sources/{id}/article-preview` | Texto que se extraería de una noticia: nivel usado, si es parcial y el texto |
+| Método                     | Ruta                                | Descripción                                                                  |
+| -------------------------- | ----------------------------------- | ---------------------------------------------------------------------------- |
+| `GET` / `POST`             | `/sources`                          | Listar y crear medios                                                        |
+| `GET` / `PATCH` / `DELETE` | `/sources/{id}`                     | Consultar, editar y eliminar un medio                                        |
+| —                          | `/sources/{id}/enable` · `/disable` | Habilitar o pausar un medio                                                  |
+| —                          | `/sources/{id}/feeds…`              | Agregar, editar, eliminar, habilitar y pausar feeds                          |
+| `POST`                     | `/sources/{id}/preview`             | Vista previa de los feeds sin guardar nada                                   |
+| `POST`                     | `/sources/{id}/article-preview`     | Texto que se extraería de una noticia: nivel usado, si es parcial y el texto |
 
 ### Recolección y titulares
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `POST` | `/scraping/collect` | Recolecta la edición actual (409 si ya hay una en curso) |
-| `GET` | `/scraping/runs` | Historial de recolecciones |
-| `GET` | `/articles?edition=` | Titulares de una edición, del más reciente al más antiguo |
+| Método | Ruta                 | Descripción                                               |
+| ------ | -------------------- | --------------------------------------------------------- |
+| `POST` | `/scraping/collect`  | Recolecta la edición actual (409 si ya hay una en curso)  |
+| `GET`  | `/scraping/runs`     | Historial de recolecciones                                |
+| `GET`  | `/articles?edition=` | Titulares de una edición, del más reciente al más antiguo |
 
 ### Usuarios
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` / `POST` | `/users` | Listar y crear usuarios |
-| `GET` / `PATCH` / `DELETE` | `/users/{id}` | Consultar, editar y eliminar |
-| — | `/users/{id}/enable` · `/disable` | Activar o pausar |
-| `PUT` / `PATCH` / `DELETE` | `/users/{id}/subscription` | Definir, ajustar o quitar la suscripción |
-| `POST` | `/users/{id}/promote` · `/demote` | Convertir en administrador o en suscriptor |
-| `POST` | `/users/{id}/password` | Cambiar la contraseña de un administrador |
+| Método                     | Ruta                              | Descripción                                |
+| -------------------------- | --------------------------------- | ------------------------------------------ |
+| `GET` / `POST`             | `/users`                          | Listar y crear usuarios                    |
+| `GET` / `PATCH` / `DELETE` | `/users/{id}`                     | Consultar, editar y eliminar               |
+| —                          | `/users/{id}/enable` · `/disable` | Activar o pausar                           |
+| `PUT` / `PATCH` / `DELETE` | `/users/{id}/subscription`        | Definir, ajustar o quitar la suscripción   |
+| `POST`                     | `/users/{id}/promote` · `/demote` | Convertir en administrador o en suscriptor |
+| `POST`                     | `/users/{id}/password`            | Cambiar la contraseña de un administrador  |
 
 Siempre queda al menos un administrador activo: no se puede eliminar, pausar ni degradar al último.
 
 ### Coincidencias
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `POST` | `/matching/test` | Compara una palabra clave con la edición, sin guardar |
-| `POST` | `/matching/run?edition=` | Calcula scores y coincidencias (409 si ya hay un cálculo en curso) |
-| `GET` | `/matching/matches?edition=&user_id=` | Coincidencias con los datos del titular |
+| Método | Ruta                                  | Descripción                                                        |
+| ------ | ------------------------------------- | ------------------------------------------------------------------ |
+| `POST` | `/matching/test`                      | Compara una palabra clave con la edición, sin guardar              |
+| `POST` | `/matching/run?edition=`              | Calcula scores y coincidencias (409 si ya hay un cálculo en curso) |
+| `GET`  | `/matching/matches?edition=&user_id=` | Coincidencias con los datos del titular                            |
 
 ### IA
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` / `PUT` | `/ai/config` | Consultar y reemplazar la configuración de la IA |
-| `GET` | `/ai/status` | Si Ollama responde, qué modelos tiene y si está el configurado |
-| `POST` | `/ai/test` | Una palabra clave contra la edición: scores, resumen y tiempos. Con `model` prueba otro modelo. No guarda nada |
-| `POST` | `/ai/run?edition=` | Calcula scores, coincidencias y resúmenes del modo IA (409 si hay otro cálculo en curso). Si la IA falla, responde 200 con el motivo en `error` |
+| Método        | Ruta               | Descripción                                                                                                                                     |
+| ------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET` / `PUT` | `/ai/config`       | Consultar y reemplazar la configuración de la IA                                                                                                |
+| `GET`         | `/ai/status`       | Si Ollama responde, qué modelos tiene y si está el configurado                                                                                  |
+| `POST`        | `/ai/test`         | Una palabra clave contra la edición: scores, resumen y tiempos. Con `model` prueba otro modelo. No guarda nada                                  |
+| `POST`        | `/ai/run?edition=` | Calcula scores, coincidencias y resúmenes del modo IA (409 si hay otro cálculo en curso). Si la IA falla, responde 200 con el motivo en `error` |
 
 ### Correo
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` | `/deliveries/preview?user_id=&edition=&text=` | El correo tal como se enviaría (HTML o texto) |
-| `POST` | `/deliveries/test` | Correo de prueba; con `user_id` envía el correo real de ese usuario |
-| `POST` | `/deliveries/send?edition=&force=` | Envía el correo de la edición a todos los suscriptores |
-| `GET` | `/deliveries?edition=` | Registro de envíos (`sent`, `failed` o `skipped`) |
+| Método | Ruta                                          | Descripción                                                         |
+| ------ | --------------------------------------------- | ------------------------------------------------------------------- |
+| `GET`  | `/deliveries/preview?user_id=&edition=&text=` | El correo tal como se enviaría (HTML o texto)                       |
+| `POST` | `/deliveries/test`                            | Correo de prueba; con `user_id` envía el correo real de ese usuario |
+| `POST` | `/deliveries/send?edition=&force=`            | Envía el correo de la edición a todos los suscriptores              |
+| `GET`  | `/deliveries?edition=`                        | Registro de envíos (`sent`, `failed` o `skipped`)                   |
 
 Reglas del envío:
 
@@ -744,23 +757,23 @@ Reglas del envío:
 
 ### Procesamiento
 
-| Método | Ruta | Descripción |
-|---|---|---|
+| Método | Ruta                                | Descripción                                                                                                                   |
+| ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `POST` | `/processing/run?edition=&dry_run=` | Procesa una edición a mano (por defecto, la última cerrada). Con `dry_run=true` es un ensayo: no envía correos ni borra datos |
-| `GET` | `/processing/runs?edition=&limit=` | Historial de procesamientos con el detalle de cada paso |
-| `GET` | `/processing/schedule` | Próximas recolecciones, próximo procesamiento y reintentos pendientes |
+| `GET`  | `/processing/runs?edition=&limit=`  | Historial de procesamientos con el detalle de cada paso                                                                       |
+| `GET`  | `/processing/schedule`              | Próximas recolecciones, próximo procesamiento y reintentos pendientes                                                         |
 
 ### Errores
 
-| Código | Cuándo |
-|---|---|
-| `401` | Falta el token, no es válido, expiró o fue revocado; o correo y contraseña incorrectos |
-| `404` | El recurso no existe |
-| `409` | Conflicto: duplicado, tarea en curso o regla de negocio (por ejemplo, el último administrador) |
-| `422` | Datos inválidos |
-| `429` | Demasiados intentos de inicio de sesión fallidos (ver `Retry-After`) |
-| `500` | Archivo de datos corrupto |
-| `502` | El servidor de correo rechazó el envío, o la IA falló en `POST /ai/test` |
+| Código | Cuándo                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| `401`  | Falta el token, no es válido, expiró o fue revocado; o correo y contraseña incorrectos         |
+| `404`  | El recurso no existe                                                                           |
+| `409`  | Conflicto: duplicado, tarea en curso o regla de negocio (por ejemplo, el último administrador) |
+| `422`  | Datos inválidos                                                                                |
+| `429`  | Demasiados intentos de inicio de sesión fallidos (ver `Retry-After`)                           |
+| `500`  | Archivo de datos corrupto                                                                      |
+| `502`  | El servidor de correo rechazó el envío, o la IA falló en `POST /ai/test`                       |
 
 ---
 
@@ -787,33 +800,33 @@ Antes de cada commit se ejecutan los tres comandos.
 
 ## Decisiones de diseño
 
-| Decisión | Motivo |
-|---|---|
-| **Ediciones sin histórico** | El producto es un resumen diario, no un archivo. Mantiene los datos pequeños y la privacidad simple |
-| **RSS antes que scraping HTML** | Los feeds son estables, livianos y respetuosos con los medios. Solo se descarga la página de las noticias que se van a resumir en el modo IA |
-| **Embeddings locales con FastEmbed** | Sin costo por consulta, sin enviar datos a terceros y sin PyTorch: la imagen de Docker queda liviana |
-| **Score calibrado por modelo** | Un porcentaje que significa lo mismo sin importar el modelo, y umbrales que el usuario puede entender |
-| **Temas y nombres exactos separados** | Los nombres propios formados por palabras comunes generan falsos positivos en la búsqueda semántica |
-| **Worker separado de la API** | La API solo atiende peticiones y el worker solo ejecuta tareas. Un reinicio de la API no interrumpe el procesamiento |
-| **Bloqueos en archivo por tarea** | API, worker y cron comparten los datos: ninguna tarea se ejecuta dos veces a la vez, venga de donde venga |
-| **APScheduler 3 y comandos para cron** | El programador integrado es lo más simple; los comandos sueltos permiten usar el cron del sistema o de Kubernetes |
-| **Reintentos antes de limpiar** | Si la edición se limpiara con correos fallidos, ya no se podrían reenviar |
-| **Un solo modelo `users` con `role`** | Un administrador también puede recibir el correo; dos tablas duplicarían datos |
-| **JWT con versión de credenciales** | Tokens sin estado en el servidor, pero revocables: cada petición comprueba que el administrador siga activo y que la versión del token coincida |
-| **Clave de firma autogenerada** | Quien instala no tiene que inventar una clave; quien quiera controlarla la define en el `.env` |
-| **Argon2id para contraseñas** | Algoritmo recomendado actualmente para el almacenamiento de contraseñas |
-| **JSON en lugar de base de datos** | Instalación de un solo comando para pocos usuarios. Todo pasa por `BaseStorage`, así que se puede migrar |
-| **Correo en HTML y texto** | Se lee bien en cualquier cliente y reduce la probabilidad de caer en spam |
-| **SMTP estándar** | Funciona con Gmail, Outlook o un servidor propio, sin SDKs de proveedores |
-| **Modelo descargado en el primer uso** | La imagen de Docker queda liviana y cambiar de modelo no exige reconstruirla |
-| **IA local con Ollama** | Sin costo por consulta y sin enviar las noticias ni los intereses de los usuarios a terceros. La interfaz `AIProvider` deja espacio para otros proveedores |
-| **Preselección con embeddings antes de la IA** | El modelo de lenguaje es lento: solo juzga 15 candidatos por palabra en lugar de toda la edición |
-| **Sección del medio en el score** | Con solo el titular, el modelo descartaba noticias claras de "fútbol internacional". La sección como pista, y como piso, lo corrigió |
-| **Cuatro niveles de extracción** | El selector es exacto pero hay que configurarlo; JSON-LD y trafilatura sirven para cualquier medio; la descripción garantiza que siempre haya algo |
-| **Control de pertinencia** | En páginas de video, trafilatura tomaba bloques de otras noticias y el resumen hablaba de hechos ajenos. Si el texto no contiene la mitad de las palabras del título, se descarta |
-| **Texto de las páginas como datos** | Los avisos de cookies y los chats de los medios se colaban como instrucciones al modelo. El prompt los marca como material a resumir, no como órdenes |
-| **Temperatura 0** | La misma entrada da el mismo resultado: los cambios de prompt se pueden comparar |
-| **Corte inmediato y respaldo** | Si Ollama está caído, no se espera por cada palabra clave: el correo sale igual, con el resultado semántico y una nota |
+| Decisión                                       | Motivo                                                                                                                                                                            |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ediciones sin histórico**                    | El producto es un resumen diario, no un archivo. Mantiene los datos pequeños y la privacidad simple                                                                               |
+| **RSS antes que scraping HTML**                | Los feeds son estables, livianos y respetuosos con los medios. Solo se descarga la página de las noticias que se van a resumir en el modo IA                                      |
+| **Embeddings locales con FastEmbed**           | Sin costo por consulta, sin enviar datos a terceros y sin PyTorch: la imagen de Docker queda liviana                                                                              |
+| **Score calibrado por modelo**                 | Un porcentaje que significa lo mismo sin importar el modelo, y umbrales que el usuario puede entender                                                                             |
+| **Temas y nombres exactos separados**          | Los nombres propios formados por palabras comunes generan falsos positivos en la búsqueda semántica                                                                               |
+| **Worker separado de la API**                  | La API solo atiende peticiones y el worker solo ejecuta tareas. Un reinicio de la API no interrumpe el procesamiento                                                              |
+| **Bloqueos en archivo por tarea**              | API, worker y cron comparten los datos: ninguna tarea se ejecuta dos veces a la vez, venga de donde venga                                                                         |
+| **APScheduler 3 y comandos para cron**         | El programador integrado es lo más simple; los comandos sueltos permiten usar el cron del sistema o de Kubernetes                                                                 |
+| **Reintentos antes de limpiar**                | Si la edición se limpiara con correos fallidos, ya no se podrían reenviar                                                                                                         |
+| **Un solo modelo `users` con `role`**          | Un administrador también puede recibir el correo; dos tablas duplicarían datos                                                                                                    |
+| **JWT con versión de credenciales**            | Tokens sin estado en el servidor, pero revocables: cada petición comprueba que el administrador siga activo y que la versión del token coincida                                   |
+| **Clave de firma autogenerada**                | Quien instala no tiene que inventar una clave; quien quiera controlarla la define en el `.env`                                                                                    |
+| **Argon2id para contraseñas**                  | Algoritmo recomendado actualmente para el almacenamiento de contraseñas                                                                                                           |
+| **JSON en lugar de base de datos**             | Instalación de un solo comando para pocos usuarios. Todo pasa por `BaseStorage`, así que se puede migrar                                                                          |
+| **Correo en HTML y texto**                     | Se lee bien en cualquier cliente y reduce la probabilidad de caer en spam                                                                                                         |
+| **SMTP estándar**                              | Funciona con Gmail, Outlook o un servidor propio, sin SDKs de proveedores                                                                                                         |
+| **Modelo descargado en el primer uso**         | La imagen de Docker queda liviana y cambiar de modelo no exige reconstruirla                                                                                                      |
+| **IA local con Ollama**                        | Sin costo por consulta y sin enviar las noticias ni los intereses de los usuarios a terceros. La interfaz `AIProvider` deja espacio para otros proveedores                        |
+| **Preselección con embeddings antes de la IA** | El modelo de lenguaje es lento: solo juzga 15 candidatos por palabra en lugar de toda la edición                                                                                  |
+| **Sección del medio en el score**              | Con solo el titular, el modelo descartaba noticias claras de "fútbol internacional". La sección como pista, y como piso, lo corrigió                                              |
+| **Cuatro niveles de extracción**               | El selector es exacto pero hay que configurarlo; JSON-LD y trafilatura sirven para cualquier medio; la descripción garantiza que siempre haya algo                                |
+| **Control de pertinencia**                     | En páginas de video, trafilatura tomaba bloques de otras noticias y el resumen hablaba de hechos ajenos. Si el texto no contiene la mitad de las palabras del título, se descarta |
+| **Texto de las páginas como datos**            | Los avisos de cookies y los chats de los medios se colaban como instrucciones al modelo. El prompt los marca como material a resumir, no como órdenes                             |
+| **Temperatura 0**                              | La misma entrada da el mismo resultado: los cambios de prompt se pueden comparar                                                                                                  |
+| **Corte inmediato y respaldo**                 | Si Ollama está caído, no se espera por cada palabra clave: el correo sale igual, con el resultado semántico y una nota                                                            |
 
 ---
 
@@ -821,7 +834,7 @@ Antes de cada commit se ejecutan los tres comandos.
 
 - La API no sirve HTTPS por sí misma: para exponerla a internet usa un proxy inverso con HTTPS.
 - No hay refresh token: pasada la hora de sesión se vuelve a iniciar sesión.
-- `/deliveries/preview` exige el token, así que no se puede abrir como un enlace normal del navegador; se ve desde `/docs`.
+- `/deliveries/preview` exige el token, así que no se puede abrir como un enlace normal del navegador; se ve desde el panel (**Vista previa**) o desde `/docs`.
 - Los feeds de algunos medios solo publican los últimos 10 titulares por sección; con pocas recolecciones al día se pueden perder noticias.
 - Los titulares muy cortos pueden obtener similitudes moderadas con casi cualquier tema.
 - El correo aún no tiene enlace para darse de baja: el suscriptor le pide al administrador que pause su suscripción.
@@ -848,19 +861,19 @@ Esto no es asesoría legal: si vas a usar Nexora más allá de un uso personal o
 
 ## Hoja de ruta
 
-- **Etapa 11:** frontend (panel de administración) y CI en GitHub Actions.
+- ✅ **Etapa 11:** panel de administración en Next.js y CI en GitHub Actions.
 - **Después:** otros proveedores de IA (OpenAI, Claude), fuentes HTML con Playwright para medios sin RSS y enlace para darse de baja.
 
 ---
 
 ## Capturas
 
-| Documentación interactiva | Correo diario |
-|---|---|
+| Documentación interactiva                     | Correo diario                                            |
+| --------------------------------------------- | -------------------------------------------------------- |
 | ![Swagger de Nexora](docs/images/swagger.png) | ![Correo diario en Gmail](docs/images/correo-diario.png) |
 
-| Prueba de palabra clave | Vista previa del correo |
-|---|---|
+| Prueba de palabra clave                                       | Vista previa del correo                                  |
+| ------------------------------------------------------------- | -------------------------------------------------------- |
 | ![Resultado de /matching/test](docs/images/matching-test.png) | ![Vista previa en el navegador](docs/images/preview.png) |
 
 ---
